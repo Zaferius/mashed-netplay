@@ -1,6 +1,10 @@
 // cluster-entries: weapon_mortar_shell_impact_check
 /* Installed cluster weapon_mortar_shell_impact_check (tools/cluster_install.py from output/cluster_pilot_h2/weapon_mortar_shell_impact_check.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_mortar_impact_mark(const void *shell, const RwMatrix *matrix, float stamp_scale);
+#endif
 /*00467ea0*/ extern int weapon_get_rw_801b14();
 /*004682c0*/ extern int __cdecl rocket_surface_hit_test(float *p0, float *p1);
 /*00485660*/ extern int particle_pool_find_oldest_or_free();
@@ -98,6 +102,9 @@ undefined4 weapon_mortar_shell_impact_check_n(int shell)
         effect_sprite_spawn(0,&frame.decal_matrix,&frame.marker_r,0x40400000,0x40800000);
         fl_tmp = (float10)rp_random_float_range(0x3ecccccd,0x3f19999a);
         fx_spawn_from_matrix_2(&frame.decal_matrix,(frame.decal_scale.x = (float)fl_tmp, *(int *)&frame.decal_scale.x));
+#if MFL_FIX_DEVELOPER_NETPLAY
+        mfl_mortar_impact_mark((void *)shell,&frame.decal_matrix,frame.decal_scale.x);
+#endif
       }
       weapon_pickup_explode_effect_r(shell);
       return 1;

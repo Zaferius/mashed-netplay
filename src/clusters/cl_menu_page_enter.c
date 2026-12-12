@@ -1,6 +1,8 @@
 // cluster-entries: menu_page_enter
 /* Installed cluster menu_page_enter (tools/cluster_install.py from output/cluster_pilot_x5/menu_page_enter.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#include "mfl_online_menu.h"
 /* DECLS-BEGIN */
 /*00416c40*/ extern /* RET? */ undefined ai_bots_clear_stats();
 /*007eebc0*/ extern struct GameState g_game_state;
@@ -136,7 +138,16 @@ void menu_page_enter(int page, int kind)
   row_count = 0;
   next_slot = 0;
   if (kind == 0) {
+#if MFL_FIX_DEVELOPER_NETPLAY
+    if (page == MENU_PAGE_MAIN)
+      mfl_online_install(g_menu_page_item_lists);
+    {
+      char *online = mfl_online_page(page);
+      g_menu_records[cur + 1].item_list = online ? online : g_menu_page_item_lists[page];
+    }
+#else
     g_menu_records[cur + 1].item_list = g_menu_page_item_lists[page];
+#endif
     g_menu_records[cur + 1].page_id = page;
     g_menu_records[cur + 1].selected = 0;
     menu_page_update_entry_states(cur);

@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_rocket_launched(int slot, const RwV3d *origin);
+#endif
 /*00408aa0*/ extern int __cdecl fx_find_index_by_rwp_id(undefined4 p0, undefined4 p1);
 /*00465390*/ extern int weapon_effect_slot_clear();
 /*00465f20*/ extern int weapon_effect_get_slot_value_a();
@@ -185,6 +189,9 @@ set_spawn_position:
   /* set atomics flag 1 on the rocket clump (inferred: visible), reset its fx positions, play two launch voices at spawn_pos */
   clump_set_flag_on_atomics((RpClump *)(&g_weapon_6a5e2c)[rocket_index * ROCKET_RECORD_WORDS], 0x1);
   fx_system_reset_positions((&g_weapon_rocket_6a5e38)[rocket_index * ROCKET_RECORD_WORDS],spawn_pos);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_rocket_launched(rocket_index,spawn_pos);
+#endif
   sfx_play_voice_at(SFX_ROCKET_VOICE_1,spawn_pos,*(undefined4 *)((char *)&g_weapon_rocket_6a5e0c + rocket_off));
   sfx_play_voice_at(SFX_ROCKET_VOICE_2,spawn_pos,*(undefined4 *)((char *)&g_weapon_rocket_6a5e0c + rocket_off));
   weapon_effect_slot_clear(slot->player);

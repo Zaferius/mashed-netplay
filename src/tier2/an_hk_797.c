@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_match_banner_drawn(int slot, int text_id);
+#endif
 /*0040f700*/ extern double intro_banner_get_x();
 /*0040f710*/ extern int intro_banner_get_flag();
 /*0042c440*/ extern int ui_rt2d_text_draw(undefined4 p0, float p1, float p2, undefined4 p3, float p4, undefined4 p5);
@@ -79,6 +83,9 @@ void intro_banner_draw_team_text(undefined4 *colour_ptr,int bottom_layout)
   /* main label, both layouts: at y 90, right-aligned to x 640 (inferred), in the colour loaded above */
   scratch_d = (double)intro_banner_get_x(0x42b40000,colour,0x3f800000,2);
   ui_rt2d_text_draw(text_id,(float)((double)k_f_640 - scratch_d), TEAM_TEXT_Y_TOP, *(int *)((char *)colour_ptr + 0), 1.0f, 0x2);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_netplay_match_banner_drawn(intro_banner_get_flag(),text_id);
+#endif
   return;
 }
 

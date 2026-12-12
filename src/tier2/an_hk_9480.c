@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_path_advanced(int slot, unsigned int units);
+#endif
 /*00429dd0*/ extern undefined __cdecl frame_rotate_around_own_origin(int p0, RwReal p1);
 /*00484c40*/ extern undefined __cdecl spline_tween_b(RwMatrix *p1, int p2, float p3);
 /*004980c0*/ extern int fx_trail_particle_spawn_interpolated();
@@ -71,6 +75,9 @@ int course_animated_objects_update(uint dt_ms)
         *(float *)&object_ptr[-2] = frame_obj.path_mtx.pos.z;
         frame_rotate_around_own_origin(object_ptr[-0xf],angle);
         frame_rotate_around_own_origin(object_ptr[-0xe],dt_f * -0.05f);
+#if MFL_FIX_DEVELOPER_NETPLAY
+        mfl_path_advanced((object_ptr - g_game_8c88a4) / 0x14, dt_ms);
+#endif
         tick_number = g_tick_number;
       }
       path_or_tmp = object_ptr[-0x11];

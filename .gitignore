@@ -20,3 +20,4 @@ __pycache__/
 *.pyc
 *.best.c
 *.bak*
+/server/target/

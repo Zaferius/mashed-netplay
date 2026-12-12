@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern unsigned int g_mfl_path_turns[8];
+#endif
 /*00429c40*/ extern int clump_check_atomics_lookup();
 /*00488230*/ extern int __cdecl clump_load_logged(void *p0, RwChar *p1);
 /*004b2a60*/ extern int sprintf();
@@ -46,6 +50,9 @@ undefined4 load_copter_model(char *model_name)
   sprintf(path,"%s%s%s%s","ToastArt/common/perm/","Copters/",model_name,&g_game_5de408);
   clump = clump_load_logged(path,(RwChar *)0x0);
   *free_slot = clump;
+#if MFL_FIX_DEVELOPER_NETPLAY
+  g_mfl_path_turns[slot_index] = 0;
+#endif
   clump_check_atomics_lookup(free_slot);
   /* Model kind: 0 JetRanger, 1 Copter, 2 CivHuey. slot_index is reused as the __stricmp result
      from here on. The CivHuey branch is branchless (inferred from the bit trick, check

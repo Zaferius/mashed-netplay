@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+unsigned int g_mfl_path_draws[8], g_mfl_path_passes;
+#endif
 /*004d1cd0*/ extern enum RwFrustumTestResult RwCameraFrustumTestSphere(struct RwCamera *p0, struct RwSphere *p1);
 /*004f6240*/ extern struct RwSphere * RpAtomicGetWorldBoundingSphere(struct RpAtomic *p0);
 /*007d2128*/ extern struct RwGlobalsRelease *RwEngineInstance;
@@ -32,9 +36,15 @@ void course_signs_render_visible(void)
         (**(code **)(*sign + 0x48))(*sign);
         (**(code **)(sign[2] + 0x48))(sign[2]);
         (**(code **)(sign[1] + 0x48))(sign[1]);
+#if MFL_FIX_DEVELOPER_NETPLAY
+        ++g_mfl_path_draws[((int)sign - (int)&g_course_8c8864) / 0x50];
+#endif
       }
     }
     sign = sign + SIGN_ENTRY_STRIDE;
   } while ((int)sign < SIGN_LIST_END);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  ++g_mfl_path_passes;
+#endif
   return;
 }

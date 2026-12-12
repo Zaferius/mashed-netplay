@@ -1,6 +1,7 @@
 // cluster-entries: vehicle_setup_references
 /* Installed cluster vehicle_setup_references (tools/cluster_install.py from output/cluster_pilot_zx/vehicle_setup_references.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 /* DECLS-BEGIN */
 /* DECLS-END */
 /*00425790*/ extern undefined __cdecl vehicle_skid_marks_collect_triangles(int p0, RwMatrix *p1, undefined4 p2);
@@ -36,6 +37,21 @@
 #define VEHICLE_SETUP_STRIDE (0x40) /* bytes per vehicle in g_vehicle_setup_659e00 (16 floats) */
 #define RWMATRIX_FLOAT_COUNT (0x10) /* floats copied from the transform into the setup table */
 #define VEHICLE_PART_LAST (0x7f) /* last part index scanned (inferred) */
+
+#if MFL_FIX_DEVELOPER_NETPLAY
+void mfl_vehicle_present_pose(int slot, RwMatrix *matrix)
+{
+  struct VehicleRecord *vehicle = &g_vehicle_table[slot];
+  RwMatrix *part;
+  if (!vehicle->frame || !vehicle->part_frames[0x13])
+    return;
+  RwFrameTransform(*(RwFrame **)(vehicle->frame + 4), matrix, rwCOMBINEREPLACE);
+  part = RwFrameGetLTM(*(RwFrame **)(vehicle->part_frames[0x13] + 4));
+  vehicle->world_sphere[0] = part->pos.x;
+  vehicle->world_sphere[1] = part->pos.y;
+  vehicle->world_sphere[2] = part->pos.z;
+}
+#endif
 
 /* vehicle_setup_references */
 

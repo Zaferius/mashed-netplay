@@ -6,6 +6,25 @@
 #ifndef MFL_FIX_H
 #define MFL_FIX_H
 
+#ifndef MFL_FIX_DEVELOPER_SMOKE
+#define MFL_FIX_DEVELOPER_SMOKE 0 /* Only enabled by the developer smoke link. */
+#endif
+
+#ifndef MFL_FIX_DEVELOPER_PLAYER2
+#define MFL_FIX_DEVELOPER_PLAYER2 0 /* Only enabled by the developer Player 2 link. */
+#endif
+
+#ifndef MFL_FIX_DEVELOPER_TRACE
+#define MFL_FIX_DEVELOPER_TRACE 0 /* Developer-only per-tick simulation trace. */
+#endif
+
+#ifndef MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#define MFL_FIX_DEVELOPER_NETPLAY_GROUP 0 /* Separate v19 ABI and wire for three or four drivers. */
+#endif
+#ifndef MFL_FIX_DEVELOPER_NETPLAY
+#define MFL_FIX_DEVELOPER_NETPLAY 0 /* Developer-only two-process loopback prototype. */
+#endif
+
 #ifndef MFL_FIX_TRAIL_NAN      /* trail strip refuses NaN / inf points (automatch_near/an_ok_055.c) */
 #define MFL_FIX_TRAIL_NAN 0
 #endif

@@ -338,7 +338,19 @@ static void race_phase_2_setup(void)
 
 /* Race phase driver (0x4136d0), called once per tick: `param_1` is handed to the per-phase update.  Phase 1 sets up the race, phase 2 spawns the cars, 3..7 run the
    countdown / race / finish updates, 8/9 the end of race, 10 replays, 0xb waits for a key press. */
+#if MFL_FIX_DEVELOPER_TRACE
+extern int mfl_race_trace_before(int dt);
+extern void mfl_race_trace_after(void);
+#endif
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern int mfl_netplay_before_tick(void);
+extern void mfl_netplay_after_tick(void);
+#endif
+#if MFL_FIX_DEVELOPER_TRACE || MFL_FIX_DEVELOPER_NETPLAY
+static void race_start_setup_body(int param_1)
+#else
 void race_start_setup(int param_1)
+#endif
 {
   int value;
   int msg;
@@ -440,6 +452,49 @@ void race_start_setup(int param_1)
     return;
   }
 }
+
+#if MFL_FIX_DEVELOPER_TRACE || MFL_FIX_DEVELOPER_NETPLAY
+#if MFL_FIX_DEVELOPER_NETPLAY
+int mfl_netplay_prepare_client_round(void)
+{
+  extern void camera_records_warmup(int mode, int slot);
+  int slot;
+
+  /* Mirror the setup path after the host leaves standings. Leave the phase 7
+     input and phase 4 common world update with the authoritative process. */
+  camera_records_warmup(0, 0);
+  for (slot = 0; slot < 4; ++slot)
+    if (g_player_slots[slot].controller != -1)
+      vehicle_set_active(slot, 1);
+  race_set_phase(RACE_PHASE_FINISHED);
+  race_start_setup_body(0);
+  if (g_race_phase == RACE_PHASE_PRE_LOAD)
+    race_phase_2_setup();
+  if (g_race_phase == RACE_PHASE_INTRO)
+    race_phase_4_update(0);
+  return g_race_phase == RACE_PHASE_COUNTDOWN;
+}
+#endif
+
+void race_start_setup(int param_1)
+{
+#if MFL_FIX_DEVELOPER_NETPLAY
+  if (mfl_netplay_before_tick())
+    return;
+#endif
+#if MFL_FIX_DEVELOPER_TRACE
+  int capture = mfl_race_trace_before(param_1);
+#endif
+  race_start_setup_body(param_1);
+#if MFL_FIX_DEVELOPER_TRACE
+  if (capture)
+    mfl_race_trace_after();
+#endif
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_netplay_after_tick();
+#endif
+}
+#endif
 
 /* race_phase_3_update_r: C -> original race_phase_3_update (registers ebx) */
 __declspec(naked) int race_phase_3_update_r(int p0)

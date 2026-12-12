@@ -1,6 +1,10 @@
 // cluster-entries: race_spawn_cars
 /* Installed cluster race_spawn_cars (tools/cluster_install.py from output/cluster_pilot_j1/race_spawn_cars.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int mfl_netplay_group_grid(void);
+#endif
 #define GRID_ORDER_UNSET 1000 /* no grid slot assigned yet to this player */
 /*00409ed0*/ extern int player_set_precise_position();
 /*00409f60*/ extern int grid_position();
@@ -110,6 +114,31 @@ void race_spawn_cars(void)
     idx_or_team_mode = idx_or_team_mode + 1;
     slot_ptr = slot_ptr + 1;
   } while ((int)race_rec_ptr < (int)g_race_7eeb84 + 0x30);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  if (mfl_netplay_group_grid()) {
+    /* Use a bounded rank sort for the v19 grid. A tied score change is ordered
+       by native seat. The original grid positioning and spawn calls follow. */
+    int i, j, value, change[4];
+    uint order[4] = {0, 1, 2, 3};
+    for (i = 0; i < (int)player_count; ++i) {
+      change[i] = player_get_points_change(i);
+      if (change[i] != 0)
+        frame.all_unchanged = 0;
+    }
+    for (i = 1; i < (int)player_count; ++i) {
+      value = order[i];
+      j = i;
+      while (j && change[order[j - 1]] > change[value]) {
+        order[j] = order[j - 1];
+        --j;
+      }
+      order[j] = value;
+    }
+    for (i = 0; i < (int)player_count; ++i)
+      frame.grid_order[order[i]] = i;
+    goto LAB_00410b76;
+  }
+#endif
   idx_or_team_mode = 0;
   order1_or_slot = frame.grid_order[1];
   do {

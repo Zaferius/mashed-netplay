@@ -1,6 +1,10 @@
 // cluster-entries: weapon_rocket_update
 /* Installed cluster weapon_rocket_update (tools/cluster_install.py from output/cluster_pilot_uc3/weapon_rocket_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_exhaust(const float *position, unsigned char grey);
+#endif
 typedef struct Rocket Rocket; /* defined in clusters/cl_rocket_explode.c */
 /*00460a40*/ extern undefined __cdecl weapon_rocket_spin_update(undefined4 p0);
 /*00461370*/ extern int rocket_hit_callback();
@@ -181,6 +185,9 @@ void weapon_rocket_update(void)
           frame.smoke_b = frame.smoke_b + smoke_jitter;
           frame.smoke_g = frame.smoke_g + smoke_jitter;
           fx_smoke_particle_spawn_tinted(rocket_pos,0x3e4ccccd,&frame.smoke_r,0x40a00000,0x3fc00000);
+#if MFL_FIX_DEVELOPER_NETPLAY
+          mfl_netplay_exhaust((const float *)rocket_pos, (unsigned char)frame.smoke_r);
+#endif
         }
         sfx_move_playing_voice(0x14,rocket_pos,rocket_cursor[-0x21]);
         launcher_cursor = frame.launcher_saved;

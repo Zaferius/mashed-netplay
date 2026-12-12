@@ -1,12 +1,18 @@
 // cluster-entries: kc_panel_render
 /* Installed cluster kc_panel_render (tools/cluster_install.py from output/cluster_pilot_pg2/kc_panel_render.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_score_row_drawn(int slot);
+#endif
 
 #define KC_PANEL_ENTRY_COUNT 4
 
 /* one entry of the kc panel table (record stride 0x114) */
 typedef struct KcPanelEntry {
-  unsigned char unknown_00[0x110];
+  unsigned char unknown_00[0x108];
+  int slot;
+  unsigned int flags;
   int active;                       /* 0x110: nonzero when the entry is drawn */
 } KcPanelEntry;
 /*00659340*/ extern KcPanelEntry g_kc_659340[KC_PANEL_ENTRY_COUNT];
@@ -21,6 +27,9 @@ void kc_panel_render(void)
   for (i = 0; i < KC_PANEL_ENTRY_COUNT; i++) {
     if (g_kc_659340[i].active != 0) {
       kc_panel_entry_render_r(&g_kc_659340[i]);
+#if MFL_FIX_DEVELOPER_NETPLAY
+      mfl_netplay_score_row_drawn(g_kc_659340[i].slot);
+#endif
     }
   }
 }

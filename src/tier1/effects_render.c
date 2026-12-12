@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_prepare_oil_draw(void);
+#endif
 /*004146c0*/ extern int trail_clumps_call_update();
 /*004165d0*/ extern int trail_particles_render();
 /*00424690*/ extern int car_damage_smoke_render();
@@ -24,6 +28,9 @@ void effects_render(void)
 {
   if (g_effects_652dd4 != 0) {
     fx_dust_render_0049a930();
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_netplay_prepare_oil_draw();
+#endif
     weapon_particles_render();
     particles_render_all_no_zwrite();
     fx_particles_render_two();

@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern int mfl_netplay_prepare_load(void);
+#endif
 extern __declspec(dllimport) int __stdcall ShowCursor(int);
 extern __declspec(dllimport) int __stdcall Sleep(int);
 /*00403030*/ extern int app_boot_init();
@@ -384,6 +388,10 @@ undefined4 frontend_init_menus(void)
     }
     break;
   case APP_STATE_COURSE_LOADED:
+#if MFL_FIX_DEVELOPER_NETPLAY
+    if (!mfl_netplay_prepare_load())
+      return 1;
+#endif
     course_load_time_report();
     g_app_state = APP_STATE_RACE;
     return 1;

@@ -1,6 +1,10 @@
 // cluster-entries: weapon_pickup_explode_effect
 /* Installed cluster weapon_pickup_explode_effect (tools/cluster_install.py from output/cluster_pilot_hb1/weapon_pickup_explode_effect.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_mortar_detonated(const void *shell, const RwV3d *position, float smoke_scale);
+#endif
 /*0045f5a0*/ extern int explosion_queue(float *position, float a, float b, float c, int kind);
 /*00484660*/ extern undefined __cdecl clump_set_flag_on_atomics(struct RpClump *p0, undefined4 p1);
 /*004846e0*/ extern int point_lerp_to_aux_camera(RwV3d *position, void *out, float t);
@@ -20,6 +24,9 @@ void weapon_pickup_explode_effect_n(char *pickup)
 {
   RwV3d *translation;
   RpClump *clump;
+#if MFL_FIX_DEVELOPER_NETPLAY
+  float smoke_scale;
+#endif
   struct {
     undefined1 flash_r;
     undefined1 flash_g;
@@ -42,7 +49,13 @@ void weapon_pickup_explode_effect_n(char *pickup)
   point_lerp_to_aux_camera(translation,frame.cam_lerp_pos,0.3);
   clump = *(RpClump **)(pickup + 0x48);
   clump_set_flag_on_atomics(clump, 0x0);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  smoke_scale = rp_random_float_range(1.75,2.25);
+  fx_emitter_spawn_b_default(translation,&g_car_62ac74,360.0,smoke_scale);
+  mfl_mortar_detonated(pickup,translation,smoke_scale);
+#else
   fx_emitter_spawn_b_default(translation,&g_car_62ac74,360.0,rp_random_float_range(1.75,2.25));
+#endif
   frame.explosion_x = translation->x;
   frame.explosion_y = *(undefined4 *)(pickup + 0x18);
   frame.explosion_z = *(undefined4 *)(pickup + 0x1c);

@@ -2,6 +2,7 @@
 /* Installed cluster window_create_cb_4a9830 (tools/cluster_install.py from output/cluster_pilot_kg/window_create_cb_4a9830.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#include "mfl_online_menu.h"
 extern __declspec(dllimport) int __stdcall GetMenu(int hwnd);
 extern __declspec(dllimport) int __stdcall CheckMenuItem(int hmenu, unsigned int id, unsigned int flags);
 extern __declspec(dllimport) int __stdcall SetCapture(int hwnd);
@@ -78,6 +79,14 @@ static void toggle_menu_flag(int hwnd, int *flag, unsigned int id)
 int window_create_cb_4a9830_n(int hwnd, unsigned int msg, unsigned int wparam, int lparam)
 
 {
+#if MFL_FIX_DEVELOPER_NETPLAY
+  if (msg == 0x0102u && mfl_online_char(wparam))    /* WM_CHAR */
+    return 0;
+  if (msg == WM_KEYDOWN && wparam == 27 && mfl_online_pump()) {
+    mfl_online_cancel_text();
+    return 0;
+  }
+#endif
   if (msg == WM_MOUSEMOVE) {
     if (g_data_771a44 == 0) {
       g_data_771a44 = 1;

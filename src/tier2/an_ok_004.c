@@ -70,7 +70,7 @@
 /*007ef7b8*/ extern undefined4 game_mode;
 /*007f01fc*/ extern struct PlayerSlot g_player_slots[4];
 /*008bd7a0*/ extern undefined4 g_rank_order;
-/*008d8b40*/ extern undefined4 player_points;
+/*008d8b40*/ extern int player_points[4];
 /*008d8b44*/ extern undefined4 g_round_8d8b44;
 /*008d8b48*/ extern undefined4 g_round_8d8b48;
 /*008d8b4c*/ extern undefined4 g_round_8d8b4c;
@@ -300,7 +300,7 @@ void round_setup_limits(void)
   g_round_8d8b68 = POINTS_CHANGE_INIT;
   g_round_8d8b6c = POINTS_CHANGE_INIT;
   g_round_8d8b80 = POINTS_CHANGE_INIT;
-  player_points = point_limit;
+  player_points[0] = point_limit;
   g_round_8d8b70 = 0;
   g_round_8d8b84 = 0xfffffc18;
   g_round_8d8b44 = point_limit;
@@ -340,59 +340,33 @@ extern undefined4 player_get_points_change_visual(char *str);
 /* TIER2: validated 2026-10-18 authority=diffemu */
 void players_get_points(undefined4 *out_order)
 {
-  undefined4 *cur_out_ptr;
-  int cur_points;
-  undefined4 cur_idx;
-  char *out_offset;
   int i;
-  undefined4 next_idx;
-  PlayerSlot *slot;
+  int end;
   int pos;
-  int slot_points [4];
+  int slot_points[PLAYER_SLOT_COUNT];
 
-  /* fill slot_points[] from player_points for each slot (or POINTS_ABSENT_PLAYER) and seed out_order with 0..3;
-     i is the player index here and the pass count in the sort below (inferred: reused variable) */
-  i = 0;
-  slot = g_player_slots;
-  do {
-    slot_points[i] = (&player_points)[i];
-    if (slot->controller == CONTROLLER_NONE) {
-      slot_points[i] = POINTS_ABSENT_PLAYER;
-    }
+  for (i = 0; i < PLAYER_SLOT_COUNT; ++i) {
+    slot_points[i] = g_player_slots[i].controller == CONTROLLER_NONE ? POINTS_ABSENT_PLAYER : player_points[i];
     out_order[i] = i;
-    slot = slot + 1;
-    i = i + 1;
-  } while ((LONG_PTR)slot < PLAYER_SLOTS_END);
-  /* bubble sort, descending by points: PLAYER_SLOT_COUNT - 1 passes, each swap also moves the
-     matching out_order entries */
-  i = PLAYER_SLOT_COUNT - 1;
-  do {
-    pos = 0;
-    if (0 < i) {
-      do {
-        /* swap the adjacent pair only when the next points value is strictly greater (equal keeps order) */
-        cur_points = slot_points[pos];
-        if (cur_points < slot_points[pos + 1]) {
-          slot_points[pos] = slot_points[pos + 1];
-          out_offset = pos * 4 - (int)slot_points;
-          next_idx = *(undefined4 *)((LONG_PTR)out_order + (LONG_PTR)slot_points + out_offset + 4);
-          cur_out_ptr = (undefined4 *)((LONG_PTR)out_order + (LONG_PTR)slot_points + out_offset);
-          slot_points[pos + 1] = cur_points;
-          cur_idx = *cur_out_ptr;
-          *cur_out_ptr = next_idx;
-          *(undefined4 *)((LONG_PTR)out_order + (LONG_PTR)slot_points + out_offset + 4) = cur_idx;
-        }
-        pos = pos + 1;
-      } while (pos < i);
+  }
+  /* Keep slot order for a tie, as the original rank table does. */
+  for (end = PLAYER_SLOT_COUNT - 1; end > 0; --end) {
+    for (pos = 0; pos < end; ++pos) {
+      if (slot_points[pos] < slot_points[pos + 1]) {
+        int points = slot_points[pos];
+        undefined4 slot = out_order[pos];
+        slot_points[pos] = slot_points[pos + 1];
+        slot_points[pos + 1] = points;
+        out_order[pos] = out_order[pos + 1];
+        out_order[pos + 1] = slot;
+      }
     }
-    i = i + -1;
-  } while (0 < i);
+  }
   /* game modes 4 and 7: overwrite every rank entry with ai_ftol_noop_wrapper(i) (inferred) */
   if ((game_mode == GAME_MODE_RACE) || (game_mode == GAME_MODE_AIRSTRIKE)) {
     i = 0;
     do {
-      next_idx = ai_ftol_noop_wrapper(i);
-      out_order[i] = next_idx;
+      out_order[i] = ai_ftol_noop_wrapper(i);
       i = i + 1;
     } while (i < PLAYER_SLOT_COUNT);
   }

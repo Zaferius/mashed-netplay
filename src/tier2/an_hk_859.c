@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_mortar_launched(const void *shot, const float *origin);
+#endif
 /*00465f60*/ extern char *weapon_effect_get_slot_record();
 /*004726a0*/ extern int sfx_play_at();
 /*00481fd0*/ extern double random_range();
@@ -134,6 +138,9 @@ void weapon_mortar_fire(WeaponSlot *weapon,int action)
         trail_cursor[2] = shot_f[7];
         trail_cursor = trail_cursor + 3;
       } while (ammo_left != 0);
+#if MFL_FIX_DEVELOPER_NETPLAY
+      mfl_mortar_launched(shot, origin);
+#endif
       sfx_play_at(SFX_MORTAR_FIRE_A,origin);
       sfx_play_at(SFX_MORTAR_FIRE_B,origin);
     }

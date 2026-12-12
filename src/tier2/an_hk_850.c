@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_car_spawned(unsigned int slot);
+#endif
 /*00421e20*/ extern int vehicle_set_active();
 /*0047a100*/ extern int car_reset_state();
 /*0047b480*/ extern double car_probe_ground_distance();
@@ -133,6 +137,9 @@ car_spawn(uint car_index,RwReal x,float y,RwReal z,RwReal angle,undefined4 probe
              stale_g,stale_h,stale_i,stale_j,stale_k,translation,stale_l);
   vehicle_set_active(car_index,1);
   car_reset_state(player_car[car_index].index);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_netplay_car_spawned(car_index);
+#endif
   return 1;
 }
 

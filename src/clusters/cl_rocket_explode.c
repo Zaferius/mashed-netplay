@@ -1,6 +1,10 @@
 // cluster-entries: rocket_explode
 /* Installed cluster rocket_explode (tools/cluster_install.py from output/cluster_pilot8/rocket_explode.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_sparks(const float *position, const float *sparks, float first, float second);
+#endif
 /* DECLS-BEGIN */
 /* DECLS-END */
 /* Cluster rocket_explode: a rocket ends: two sparks bursts at the position (moved towards the aux camera by 0.2), the rocket's clump is
@@ -31,8 +35,19 @@ void rocket_explode_n(Rocket *rocket)
     } explosion;
 
     point_lerp_to_aux_camera(rocket->position, spark_position, 0.2f);
+#if MFL_FIX_DEVELOPER_NETPLAY
+    {
+        float first = rp_random_float_range(1.0f, 1.25f);
+        float second;
+        fx_emitter_spawn_b_default(spark_position, &g_car_62ac74, 360.0f, first);
+        second = rp_random_float_range(1.5f, 2.0f);
+        fx_emitter_spawn_b_default(spark_position, &g_car_62ac74, 360.0f, second);
+        mfl_netplay_sparks(rocket->position, spark_position, first, second);
+    }
+#else
     fx_emitter_spawn_b_default(spark_position, &g_car_62ac74, 360.0f, rp_random_float_range(1.0f, 1.25f));
     fx_emitter_spawn_b_default(spark_position, &g_car_62ac74, 360.0f, rp_random_float_range(1.5f, 2.0f));
+#endif
     weapon_fx_clump_remove_b_r(rocket);
     explosion.position[0] = rocket->position[0];
     explosion.position[1] = rocket->position[1];

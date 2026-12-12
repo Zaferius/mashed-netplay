@@ -1,6 +1,7 @@
 // cluster-entries: weapon_mine_update_one
 /* Installed cluster weapon_mine_update_one (tools/cluster_install.py from output/cluster_pilot_dtrig/weapon_mine_update_one.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 #pragma auto_inline(off)      /* the verified (diffemu, /Ob0) and the shipped (/O2) code must have the same call structure */
 extern double sin(double);
 /*004d0ff0*/ extern RwMatrix *RwFrameGetLTM(struct RwFrame *frame);
@@ -74,6 +75,14 @@ static void mine_glow_draw(WeaponMine *mine, double timer, unsigned char *colour
     particles_set_color(colour);
     particles_add(g_weapon_6a8ab8);
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY
+void mfl_netplay_mine_light(void *mine, int state, float time)
+{
+    mine_glow_draw((WeaponMine *)mine, time,
+                   state == MINE_ARMING ? g_weapon_mines_60da5c : g_weapon_mines_60da60);
+}
+#endif
 
 /* Steps one mine through its life: arming blink, armed trigger sphere, explosion effects, removal. */
 void weapon_mine_update_one(WeaponMine *mine)

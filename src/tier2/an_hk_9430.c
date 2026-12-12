@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern int mfl_netplay_match_score_visible(void);
+#endif
 /*00403a40*/ extern int viewport_set_view_window_080();
 /*0041d460*/ extern int hudpanel_render_if_loaded_b();
 /*0041e6b0*/ extern int score_panel_render();
@@ -37,6 +41,12 @@ void hud_render_by_event_and_mode(void)
     return;
   }
   if (6 < g_race_phase) {
+#if MFL_FIX_DEVELOPER_NETPLAY
+    if (g_race_phase == RACE_PHASE_ROUND_END && mfl_netplay_match_score_visible()) {
+      kc_panel_render();
+      return;
+    }
+#endif
     if (g_race_phase != RACE_PHASE_STANDINGS) {
       return;
     }

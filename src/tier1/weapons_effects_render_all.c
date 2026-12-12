@@ -1,4 +1,10 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_draw_mortar(void);
+extern void mfl_netplay_draw_rockets(void);
+extern void mfl_netplay_draw_props(void);
+#endif
 extern char PTR_weapon_machinegun_clear_effects_0060dc40[];
 /*00464940*/ extern int powerups_render();
 /*00465f80*/ extern int weapon_slots_render_all();
@@ -24,5 +30,10 @@ void weapons_effects_render_all(void)
       descriptor = descriptor + WEAPON_DESCRIPTOR_STRIDE;
     } while (i < (int)weapon_descriptor_count);
   }
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_netplay_draw_mortar();
+  mfl_netplay_draw_rockets();
+  mfl_netplay_draw_props();
+#endif
   return;
 }

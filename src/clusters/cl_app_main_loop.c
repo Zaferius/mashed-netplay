@@ -20,9 +20,19 @@ extern __declspec(dllimport) void __stdcall Sleep(int milliseconds);
 
 #if MFL_FIX_BACKGROUND_RUN
 extern __declspec(dllimport) int __stdcall WaitMessage(void);
+#if MFL_FIX_DEVELOPER_TRACE
+extern int mfl_race_trace_enabled(void);
+#endif
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern int mfl_netplay_enabled(void);
+#endif
 /*00771a1c*/ extern int g_pump_windows_771a1c;      /* window active (WM_ACTIVATE); 2 = inactive but running (clusters/cl_window_create_cb_4a9830.c) */
 /*0076e7f4*/ extern int g_app_state;
 #define APP_STATE_RACE_RUNNING 3      /* APP_STATE_RACE */
+#endif
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_frontend_tick(void);
+extern void mfl_netplay_results_input(void);
 #endif
 
 #define FRAME_TICKS 50000
@@ -136,13 +146,26 @@ int app_main_loop(void)
   while (g_quit_requested == 0 && pump_windows_messages() == 0) {
 #if MFL_FIX_BACKGROUND_RUN      /* inactive in a window (the window procedure's 2): menus and loads run on; a running race waits as the original
                                    ponytail: the race is held by the original's frame-per-message wait, not by the pause menu (its sound still stutters) */
-    if (g_pump_windows_771a1c == 2 && g_app_state == APP_STATE_RACE_RUNNING) {
+    if (g_pump_windows_771a1c == 2 && g_app_state == APP_STATE_RACE_RUNNING
+#if MFL_FIX_DEVELOPER_TRACE
+        && !mfl_race_trace_enabled()
+#endif
+#if MFL_FIX_DEVELOPER_NETPLAY
+        && !mfl_netplay_enabled()
+#endif
+    ) {
       WaitMessage();
     }
 #endif
     start = timer_ticks();
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_netplay_frontend_tick();
+#endif
     frontend_init_menus();
     input_update();
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_netplay_results_input();
+#endif
     app_state_frontend_frame();
 #if MFL_FIX_FIXED_STEP
     render_frame();

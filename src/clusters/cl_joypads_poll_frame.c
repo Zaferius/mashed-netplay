@@ -1,6 +1,13 @@
 // cluster-entries: joypads_poll_frame
 /* Installed cluster joypads_poll_frame (tools/cluster_install.py from output/cluster_pilot_x2/joypads_poll_frame.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_SMOKE
+extern void mfl_quick_battle_smoke(void);
+#endif
+#if MFL_FIX_DEVELOPER_PLAYER2
+extern void mfl_player2_runtime(void);
+#endif
 /*00652f64*/ extern int g_race_652f64;
 /*00770fb4*/ extern int g_app_770fb4;
 /*00770fb8*/ extern int g_joypads_poll_770fb8[12];
@@ -103,6 +110,12 @@ void joypads_poll_frame(void)
       g_input_8c7e5b = (signed char)stick_x;
     }
   }
+#if MFL_FIX_DEVELOPER_SMOKE
+  mfl_quick_battle_smoke();
+#endif
+#if MFL_FIX_DEVELOPER_PLAYER2
+  mfl_player2_runtime();
+#endif
 }
 
 /* controller_poll_player_r: C -> original controller_poll_player (registers ebx) */

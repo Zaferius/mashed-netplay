@@ -39,6 +39,25 @@ export TABLE=$(readlink -f $TABLE)
 [ -z "$MFL_REFS" ] && [ -d $G/third_party/lua ] && export MFL_REFS=$(readlink -f $G/third_party)
 [ "$FIXES" = all ] && export MFL_FIX_DEFINES="$(awk 'NF==3 && $1=="#define" && $2~/^MFL_FIX_[A-Z0-9_]+$/ && $3=="0" {printf "/D%s=1 ", $2}' $G/src/mfl_fix.h)" RELCHECK=warn      # HEAD: TRAIL_NAN DETERMINISTIC_AUDIO_RNG EQUIP_FLUSH WIDESCREEN PREFS
 ARGS="--automatch --automatch-near --bridges --clusters"
+if [ "${MFL_CI_SMOKE:-0}" = 1 ]; then
+  export MFL_FIX_DEFINES="${MFL_FIX_DEFINES:-} /DMFL_FIX_DEVELOPER_SMOKE=1"
+  ARGS="$ARGS --src=$G/tools/netplay/quick_battle_smoke.c"
+fi
+if [ "${MFL_CI_PLAYER2:-0}" = 1 ]; then
+  export MFL_FIX_DEFINES="${MFL_FIX_DEFINES:-} /DMFL_FIX_DEVELOPER_PLAYER2=1"
+  ARGS="$ARGS --src=$G/tools/netplay/player2_runtime.c"
+fi
+if [ "${MFL_CI_TRACE:-0}" = 1 ]; then
+  export MFL_FIX_DEFINES="${MFL_FIX_DEFINES:-} /DMFL_FIX_DEVELOPER_TRACE=1"
+  ARGS="$ARGS --src=$G/tools/netplay/race_trace.c"
+fi
+if [ "${MFL_CI_NETPLAY:-0}" = 1 ]; then
+  export MFL_FIX_DEFINES="${MFL_FIX_DEFINES:-} /DMFL_FIX_DEVELOPER_NETPLAY=1"
+  ARGS="$ARGS --src=$G/tools/netplay/race_link_runtime.c --src=$G/tools/netplay/online_menu.c --src=$G/netplay/player2_input.c"
+fi
+if [ "${MFL_CI_NETPLAY_GROUP:-0}" = 1 ]; then
+  export MFL_FIX_DEFINES="${MFL_FIX_DEFINES:-} /DMFL_FIX_DEVELOPER_NETPLAY_GROUP=1"
+fi
 if [ -n "$AUDIO_DLL" ]; then mkdir -p $W.src; { echo "#define MFL_AUDIO_DLL"; cat $G/src/audio/mfl_audio_null.c; } > $W.src/mfl_audio_rel.c
   ARGS="$ARGS --src=$W.src/mfl_audio_rel.c"; export SKIP_FILES=mfl_audio_null.c${SKIP_FILES:+,$SKIP_FILES}; fi
 echo "link_ci: MFL_FIX_DEFINES='$MFL_FIX_DEFINES' AUDIO_DLL='$AUDIO_DLL' MFL_REFS='$MFL_REFS'"

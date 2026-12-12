@@ -1,6 +1,10 @@
 // cluster-entries: vehicle_render
 /* Installed cluster vehicle_render (tools/cluster_install.py from output/cluster_pilot_uc3/vehicle_render.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_vehicle_drawn(int slot);
+#endif
 typedef struct VehicleLightView VehicleLightView; /* defined in clusters/cl_vehicle_headlight_particle_add.c */
 typedef struct RpWorld RpWorld;
 typedef struct RwFrame RwFrame;
@@ -96,6 +100,9 @@ void vehicle_render(int vehicle_index, RwCamera *camera)
     RpLightSetColor((RpLight *)g_particles_659d70, &scaled);
   }
   RpClumpRender((RpClump *)vehicle->frame);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_netplay_vehicle_drawn(vehicle_index);
+#endif
   if ((vehicle->flags & VEHICLE_FLAG_400) == 0) {
     if ((vehicle->flags & (VEHICLE_FLAG_FRONT | VEHICLE_FLAG_BACK)) == 0 && (vehicle->flags & (VEHICLE_FLAG_1000 | VEHICLE_FLAG_2000)) == 0) {
       part = vehicle->part_frames[0x4c];

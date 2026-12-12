@@ -274,7 +274,7 @@ def main():
         if bad_: sys.exit("MFL_FIX_DEFINES: only /DMFL_FIX_<NAME>=0|1 entries of a switch src/mfl_fix.h defines, got %s" % bad_)
         flags += fixd_
         hdr = hashlib.sha1()
-        LOCAL_H = ("mfl_video.h", "mfl_audio.h", "rwa.h", "rwaint.h", "rwa2.h", "rwaint2.h", "rw37_slim.h", "mfl_fix.h", "mfl_audio_rng.h")      # (mfl_fix.h: W11 B5; mfl_audio_rng.h: W12 rep4, only random_range.c names it) included by few files: hashed into their keys below, not into every object's (a new header must not rebuild the 3,600 objects)
+        LOCAL_H = ("mfl_video.h", "mfl_audio.h", "rwa.h", "rwaint.h", "rwa2.h", "rwaint2.h", "rw37_slim.h", "mfl_fix.h", "mfl_audio_rng.h", "mfl_online_menu.h", "race_link.h")      # (mfl_fix.h: W11 B5; mfl_audio_rng.h: W12 rep4, only random_range.c names it) included by few files: hashed into their keys below, not into every object's (a new header must not rebuild the 3,600 objects)
         for h in sorted(glob.glob(os.path.join(work, "*.h"))):
             if os.path.basename(h) in LOCAL_H: continue
             hdr.update(open(h, "rb").read())
@@ -286,7 +286,12 @@ def main():
         fixh_ = []; sees_ = lambda t_: b"MFL_FIX_" in t_ or any(n_ in t_ for n_ in fixh_)
         for _ in LOCAL_H: fixh_ = [n_.encode() for n_, v_ in lh_.items() if sees_(v_)]      # local headers that see them, also through each other
         fixall_ = any(sees_(open(h, "rb").read()) for h in glob.glob(os.path.join(work, "*.h")) if os.path.basename(h) not in LOCAL_H)      # a shared header that can see them: every file keyed with them
-        kflags_ = lambda t_: flags if not (V143 and fixd_) or fixall_ or sees_(t_) else flags[:4]
+        def kflags_(text):
+            chosen = flags if not (V143 and fixd_) or fixall_ or sees_(text) else flags[:4]
+            # The group ABI is private to the codec and its game-side users.
+            if b"MFL_FIX_DEVELOPER_NETPLAY_GROUP" not in text and b"race_link.h" not in text:
+                return [flag for flag in chosen if not flag.startswith("/DMFL_FIX_DEVELOPER_NETPLAY_GROUP=")]
+            return chosen
         cache = os.environ.get("OBJCACHE", os.path.expanduser("~/.cache/mfl_objcache"))
         os.makedirs(cache, exist_ok=True)
         todo, keyed = [], []; gs_files = set(); ob0_files = set(); g5_files = set(); op_files = set(); ccv = {}

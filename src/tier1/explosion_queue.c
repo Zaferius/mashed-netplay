@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_blast(const float *position);
+#endif
 /*00472340*/ extern int sfx_play_player_set_at();
 /*00499b40*/ extern int explosion_decal();
 /*006a4c28*/ extern struct ExplosionEntry g_explosion_queue[100];
@@ -40,6 +44,9 @@ void explosion_queue(float *position,float damage,float push_horizontal,float pu
     *(Vec4F *)explosion->position_radius = *(Vec4F *)position;
     sfx_play_player_set_at(position);
     explosion_decal(position,EXPLOSION_DECAL_SIZE);
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_netplay_blast(position);
+#endif
   }
   return;
 }

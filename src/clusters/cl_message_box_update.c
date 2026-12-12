@@ -145,6 +145,17 @@ static void message_box_setup_team_event(void)
   g_menu_69d1f0 = 1;
 }
 
+/* Reuse the native confirmation path when the peer receives the host's rematch. */
+void message_start_confirmed_event(void)
+{
+  menu_page_enter(0, 2);
+  g_menu_start_race_requested = 1;
+  race_set_phase(RACE_PHASE_SETUP);
+  g_menu_69d1f0 = 4;
+  best_time_load_current();
+  time_clear_current();
+}
+
 /* Message box state machine, once per frame: fade the timer in, poll the buttons, close the box and dispatch the result. */
 void message_box_update(void)
 {
@@ -293,12 +304,7 @@ void message_box_update(void)
     case MSG_START_EVENT:
     case MSG_START_EVENT_B:
       if (g_message_box_69cff8 != 0) {
-        menu_page_enter(0, 2);
-        g_menu_start_race_requested = 1;
-        race_set_phase(1);
-        g_menu_69d1f0 = 4;
-        best_time_load_current();
-        time_clear_current();
+        message_start_confirmed_event();
       }
       if (g_message_box_69cff9 != 0) {
         g_menu_69d6b4 = 0;

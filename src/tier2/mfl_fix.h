@@ -6,6 +6,10 @@
 #ifndef MFL_FIX_H
 #define MFL_FIX_H
 
+#ifndef MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#define MFL_FIX_DEVELOPER_NETPLAY_GROUP 0 /* Separate v19 ABI and wire for three or four drivers. */
+#endif
+
 #ifndef MFL_FIX_TRAIL_NAN      /* trail strip refuses NaN / inf points (automatch_near/an_ok_055.c) */
 #define MFL_FIX_TRAIL_NAN 0
 #endif

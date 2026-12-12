@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_spline_hazard_sample(const void *object, float cursor);
+#endif
 /*00457010*/ extern undefined __cdecl spline_object_register_trigger_sphere(void *p0);
 /*0048e720*/ extern undefined __cdecl rwp_object_set_matrix(int p0, RwMatrix *p1);
 /*004d15a0*/ extern struct RwFrame * RwFrameTransform(struct RwFrame *p0, RwMatrix *p1, enum RwOpCombineType p2);
@@ -13,6 +17,18 @@
 #define OBJ_END_MARGIN (4)
 #define OBJ_START_T (5)
 #define SPLINE_FIND_MATRIX_ARG (10)
+
+#if MFL_FIX_DEVELOPER_NETPLAY
+/* Both peers use the native spline and modelling frame. Only the host
+   advances the obstacle, moves its collision body and registers its trigger. */
+void mfl_spline_hazard_pose(undefined4 *obj, float cursor, RwMatrix *matrix)
+{
+  RwV3d up = {0.0f, 1.0f, 0.0f};
+  RpSplineFindMatrix((RpSpline *)*obj,SPLINE_FIND_MATRIX_ARG,cursor,&up,matrix);
+  RwFrameTransform(*(RwFrame **)(obj[1] + 4),matrix,rwCOMBINEREPLACE);
+  mfl_spline_hazard_sample(obj, cursor);
+}
+#endif
 /* spline_object_update */
 /* "RpSplineFindMatrix of the spline object and sets its frame transform" */
 /* Moves a spline-driven object along its spline and places its render object there.
@@ -30,12 +46,16 @@ void spline_object_update(undefined4 *obj,float dt)
     RwMatrix matrix;
   } frame;
 
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_spline_hazard_pose(obj, *(float *)&obj[OBJ_T], &frame.matrix);
+#else
   /* up_vector = (0,1,0) (inferred: reference up direction for the spline matrix) */
   frame.up_vector.x = 0.0;
   frame.up_vector.y = 1.0;
   frame.up_vector.z = 0.0;
   RpSplineFindMatrix((RpSpline *)*obj,SPLINE_FIND_MATRIX_ARG,*(float *)&obj[OBJ_T],&frame.up_vector,&frame.matrix);
   RwFrameTransform(*(RwFrame **)(obj[1] + 4),&frame.matrix,rwCOMBINEREPLACE);
+#endif
   RwMatrixTranslate(&frame.matrix,(RwV3d *)(obj + OBJ_TRANSLATION),rwCOMBINEPOSTCONCAT);
   rwp_object_set_matrix(obj[OBJ_MATRIX_TARGET],&frame.matrix);
   new_t = dt * *(float *)&obj[OBJ_SPEED] + *(float *)&obj[OBJ_T];

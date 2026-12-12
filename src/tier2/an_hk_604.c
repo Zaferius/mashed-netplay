@@ -1,5 +1,9 @@
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern void mfl_netplay_cup_drawn(int slot);
+extern void mfl_netplay_draw_inventory(void);
+#endif
 /*004016c0*/ extern int cup_scene_place_object();
 /*004019a0*/ extern int cup_scene_update_object();
 /*00401d90*/ extern int cup_scene_render();
@@ -92,6 +96,9 @@ scene_progress_scaled:
       if (float_1_0 <= scene_progress) {
         cup_scene_place_object(*(int *)&scene_progress,g_game_state.mirror_mode,camera);
         cup_scene_render(*(int *)&scene_progress,camera);
+#if MFL_FIX_DEVELOPER_NETPLAY
+        mfl_netplay_cup_drawn(camera);
+#endif
         if (g_game_state.mirror_mode != 0) {
           movie_present_frame();
         }
@@ -115,6 +122,9 @@ scene_progress_scaled:
       vehicle_render(race_phase,RwCameraGetCurrentCamera());
       race_phase = race_phase + 1;
     } while (race_phase < 4);
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_netplay_draw_inventory();
+#endif
   }
   RwRenderStateSet(rwRENDERSTATEFOGENABLE,(void *)0x0);
   /* ghost car only in phase 6 */

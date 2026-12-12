@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+unsigned int g_mfl_pickup_draws[25], g_mfl_pickup_render_passes;
+#endif
 /*00486ef0*/ extern int particles_render();
 /*004f67c0*/ extern struct RpClump * RpClumpRender(struct RpClump *p0);
 /*005e64a4*/ extern float k_f_0;
@@ -69,12 +73,18 @@ void powerups_render(void)
                      delta_x * camera_frame->f_0x30 + camera_frame->f_0x34 * delta_y) &&
            (delta_z * delta_z + delta_x * delta_x + delta_y * delta_y < k_f_800)) {
           RpClumpRender(*(RpClump **)&spawn_pos[-0x22]);
+#if MFL_FIX_DEVELOPER_NETPLAY
+          ++g_mfl_pickup_draws[powerup_index - 1];
+#endif
         }
       }
       powerup_index = powerup_index + -1;
       spawn_pos = spawn_pos + -POWERUP_STRIDE_FLOATS;
     } while (powerup_index != 0);
   }
+#if MFL_FIX_DEVELOPER_NETPLAY
+  ++g_mfl_pickup_render_passes;
+#endif
   return;
 }
 

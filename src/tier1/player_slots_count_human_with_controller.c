@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int mfl_netplay_uses_remote_input(int slot);
+#endif
 /*0040ff20*/ extern int race_setup_get_slot_type();
 /*004a5b20*/ extern int __cdecl controller_present_thunk_4a5b20(int p0);
 /*0069cbe8*/ extern undefined4 g_ui_69cbe8;
@@ -28,6 +32,10 @@ undefined4 player_slots_count_human_with_controller(void)
   /* Iterate through player slots */
   do {
     slot_type = race_setup_get_slot_type(slot_idx);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    if (mfl_netplay_uses_remote_input(slot_idx))
+      slot_type = 0;
+#endif
     /* Check if slot is human with a valid controller index (0..11) */
     if (((slot_type == SLOT_TYPE_HUMAN) && (slot_type = slot->controller, NO_CONTROLLER < slot_type)) && (slot_type < MAX_CONTROLLERS))
     {

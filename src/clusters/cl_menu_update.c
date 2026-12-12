@@ -2,6 +2,10 @@
 /* Installed cluster menu_update (tools/cluster_install.py from output/cluster_pilot_uc3/menu_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#include "mfl_online_menu.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern int mfl_netplay_offer_rematch(void);
+#endif
 extern undefined4 g_menu_update_8c8770;
 extern undefined4 g_ai_editor_view_origin_z;
 extern undefined4 g_hud_69cab8;
@@ -239,6 +243,20 @@ static int menu_team_choice_step_r(int p0, int p1, int p2);
 extern void menu_team_choice_step(void);
 static int career_flag_clear_r(int p0, int p1);
 extern void career_flag_clear(void);
+#if MFL_FIX_DEVELOPER_NETPLAY
+static void online_room_return(void)
+{
+  int index = g_menu_current;
+  while (index > 1 && g_menu_records[index - 1].page_id != MFL_PAGE_ONLINE)
+    --index;
+  if (index > 1 && index < g_menu_current) {
+    g_menu_records[index] = g_menu_records[g_menu_current];
+    g_menu_current = index;
+  }
+  menu_page_enter(MENU_PAGE_PAUSE, 1);
+}
+#endif
+
 void menu_update(void)
 {
   int team_mode, aux, active_slots, slot_type, team_pick, team_cand, controller_skip, teams_left, next_controller;
@@ -253,6 +271,14 @@ void menu_update(void)
   float v;
 
   v = menu_get_69cfc4();
+#if MFL_FIX_DEVELOPER_NETPLAY
+  if (mfl_online_pump())
+    return;
+  if (mfl_online_take_room_closed() && g_menu_records[g_menu_current].page_id == MFL_PAGE_ONLINE_ROOM) {
+    online_room_return();
+    return;
+  }
+#endif
   if (v != g_menu_gamma_applied) {
     g_menu_gamma_applied = v;
     gamma_apply_via_device_scaled(v, 1.0f);
@@ -478,6 +504,18 @@ void menu_update(void)
            (g_menu_records[g_menu_current + 1].selected == 0)) {
           g_menu_select_flash = 1.0;
         }
+#if MFL_FIX_DEVELOPER_NETPLAY
+        {
+          int online = mfl_online_action(g_menu_records[g_menu_current].page_id, token);
+          if (online >= 0) {
+            if (online == MFL_ONLINE_BACK_ACTION)
+              online_room_return();
+            else if (online)
+              menu_page_enter(online, 0);
+            goto LAB_00448214;
+          }
+        }
+#endif
         if (token != 0xffffffff) {
           if (token < 0xff440001) {
             if (token == MENU_ITEM_START_LOADING) {
@@ -1117,7 +1155,11 @@ LAB_004478ac:
                   else {
                     g_menu_69cc48 = 4;
 LAB_00446b4b:
-                    if (g_menu_multiplayer_kind == 0) {
+                    if (g_menu_multiplayer_kind == 0
+#if MFL_FIX_DEVELOPER_NETPLAY
+                        && !mfl_netplay_offer_rematch()
+#endif
+                    ) {
                       if (g_menu_career_race_active == 0) {
                         g_menu_69d6b4 = 0;
                         menu_page_enter(MENU_PAGE_CHALLENGE_SELECT_B,0);

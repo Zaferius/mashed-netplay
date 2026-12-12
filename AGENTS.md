@@ -1,0 +1,17 @@
+# Mashed Netplay development
+
+Extend the existing PC x86 Mashed: Fully Loaded game through MFL-recomp at base commit `624e5259adab7444f14e87f1c4bd0eafb92bc8fb`. Preserve the original engine, shared camera, gameplay, presentation, menus and offline behavior. Keep the original installation read-only. Run experiments from separate development copies. Keep game executables, assets, secrets and development outputs out of version control. Respect upstream and third-party licenses and the game's original copy protection.
+
+The end product is a native game client and a portable Windows MashedServer.exe for private rooms of up to four players. The host can play on the same computer. Keep the authoritative simulation in a game process. Evaluate whether the server should handle lobby and forwarding or manage a listen server via local IPC. Provide direct private Internet play, reusable rooms, secure self-contained invitations and optional passwords. Require explicit host approval for firewall changes, router mapping, or public test exposure. Remove automatic mappings when the server stops. Report external reachability separately from local listening. Do not require accounts, public discovery, centralized infrastructure, VPNs, relays or screen streaming.
+
+Keep netplay modular and disabled by default. Use bounded, explicitly serialized messages and nonblocking networking. Feed remote input through the existing game pipeline. Validate the authority model with repeatable engine tests before committing to synchronization. Preserve local input and offline behavior. Finish or justify an alternative to the baseline in ROADMAP.md before integrating networking into the game.
+
+Use reconstructed source first. For ambiguous behavior, inspect the shipped executable using REA and Ghidra, then verify in a controlled runtime test. Record addresses, calling conventions, layout offsets, call references, evidence and confidence separately from hypotheses. Record failed experiments alongside successful results.
+
+Use English in code and documentation. Report progress in Turkish. Create separate local Git commits for verified milestones. Do not push or publish without the owner's explicit approval.
+
+For private room changes keep the direct v18 regression path operational. Run room admission tests, the bridged games and an offline check separately. Distinguish room membership from active drivers and automated input from human play. Keep invitations, passwords and reconnect keys out of logs and command lines. Never bypass restrictions to remove lab copies. Exclude sibling build, evidence, profile and test directories (including p5-lab-2-* and p5-lab-3-*) from all release artifacts. Use an explicit release file allowlist.
+
+Use separate disposable copies for installer and menu checks. Keep installer test receipts, any modified fixtures, compiler work directories and evidence outside distribution. The installer payload uses the verified community runtime allowlist and preserves every preexisting game file. Never add a game asset, executable, save or profile to the payload.
+
+Keep both Windows game variants buildable. Match the v18 and v19 binaries to the correct bridge DLL and peer build. Run developer group tests in separate disposable game copies with unique local ports. Report the sample interval, player count, shared frame coverage and all failed checks. Keep group and native-lobby test copies and evidence outside installer output.

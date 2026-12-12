@@ -1,4 +1,5 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 typedef struct PowerupBody PowerupBody; /* defined in clusters/cl_powerup_move_and_spin.c */
 /*00434bb0*/ extern int get_event_type();
 /*00437f30*/ extern int ui_get_car_69d2d8();
@@ -35,7 +36,12 @@ extern void powerup_move_and_spin_n(PowerupBody *powerup);
 /* "per frame: glow particles for available ones; for taken ones the respawn countdown (state 2 ->
    1, random type for special slots)" */
 
+#if MFL_FIX_DEVELOPER_NETPLAY
+static void powerups_step(int display_only)
+#else
+#define display_only 0
 void powerups_update(void)
+#endif
 
 {
   int i;
@@ -63,7 +69,7 @@ void powerups_update(void)
       i = i - 1;
       p = &g_powerups[i];
       type = p->type;
-      if (type == 21) {
+      if (!display_only && type == 21) {
         p->state = 0;
       }
       switch (p->state) {
@@ -72,7 +78,8 @@ void powerups_update(void)
       case 2:
         if (p->respawn_timer > k_f_0) {
           diff = (double)p->respawn_time - (double)p->respawn_timer;
-          p->respawn_timer = p->respawn_timer - g_tick_seconds;
+          if (!display_only)
+            p->respawn_timer = p->respawn_timer - g_tick_seconds;
           if (diff < k_f_1) {
             sn = sin((diff / (double)k_f_1) * (double)k_f_3_1415927);
             size_b[0] = (float)((double)g_powerups_update_5df830 * sn);
@@ -84,7 +91,7 @@ void powerups_update(void)
             particles_add(&g_powerup_glow);
           }
         }
-        else {
+        else if (!display_only) {
           ok = 1;
           if ((type == 19) && (weapon_effects_any_active() == 1)) {
             ok = 0;
@@ -117,12 +124,15 @@ void powerups_update(void)
           size_a[0] = g_powerups_update_5df830 * t;
           size_a[1] = g_powerups_update_5df834 * t;
         }
-        powerup_move_and_spin_n((PowerupBody *)((int *)p));
+        if (!display_only)
+          powerup_move_and_spin_n((PowerupBody *)((int *)p));
         particles_set_color((char *)&g_powerup_60dac0 + p->type * 4);
         particles_set_position((char *)parent + 0x40);
         particles_set_size(size_a);
         gfx_set_gfx_6c50c8(*(float *)(p->_gap_4) * k_f_0_017453292);
         particles_add(&g_powerup_glow);
+        if (display_only)
+          break;
         rec.x = *(float *)((char *)parent + 0x40);
         rec.y = *(float *)((char *)parent + 0x44);
         rec.z = *(float *)((char *)parent + 0x48);
@@ -141,3 +151,11 @@ void powerups_update(void)
   particles_flush(&g_powerup_glow);
   return;
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY
+void powerups_update(void) { powerups_step(0); }
+/* Rebuild the glow pool without motion, timers, random selection or triggers. */
+void mfl_present_pickup_glow(void) { powerups_step(1); }
+#else
+#undef display_only
+#endif

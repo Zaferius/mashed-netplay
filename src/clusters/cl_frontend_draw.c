@@ -2,6 +2,9 @@
 /* Installed cluster frontend_draw (tools/cluster_install.py from output/cluster_pilot_uc3/frontend_draw.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+#include "mfl_online_menu.h"
+#endif
 /* DECLS-BEGIN */
 /*008c80a0*/ extern struct MenuItemAnim g_menu_item_anims[30];
 /*0060a320*/ extern undefined g_menu_page_06_challenge_select;
@@ -178,6 +181,10 @@ void frontend_draw(void)
 button:
       /* framed button */
       bn = bn + 1;
+#if MFL_FIX_DEVELOPER_NETPLAY
+      if ((it->state == 0 || it->state == 2 ? it->ref_b : it->ref_a) == MFL_TEXT_ONLINE_ROOM_BUTTON)
+        continue;
+#endif
       g.y = (it->y - k_f_13) + float_1_0;
       g.gy = g.y;
       colour = (colour & 0x00ffffff) | 0xff000000;
@@ -279,6 +286,10 @@ button:
       }
     }
     hud_menu_draw_all_panels();
+#if MFL_FIX_DEVELOPER_NETPLAY
+    if (g_menu_records[g_menu_current].page_id == MFL_PAGE_ONLINE_ROOM)
+      mfl_online_draw_room(g_menu_records[g_menu_current].selected);
+#endif
   }
   RwRenderStateSet(6, (void *)1);
   RwRenderStateSet(8, (void *)1);
