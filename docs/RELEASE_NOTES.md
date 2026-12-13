@@ -1,6 +1,6 @@
-# Mashed Netplay 0.1.1 Windows Preview
+# Mashed Netplay 0.1.1 for Windows
 
-A Windows multiplayer preview from the Mashed Netplay fork of MFL-recomp. It supports private races for two to four drivers using gameplay wire 25. Use the same build on every PC.
+A Windows multiplayer release from the Mashed Netplay fork of MFL-recomp. It supports private races for two to four drivers using gameplay wire 25. Use the same build on every PC.
 
 ## Install
 
@@ -20,7 +20,7 @@ Use arrow keys and Enter to open a text field. Press Enter again to save or Esca
 
 ## Verification and feedback
 
-The preview has automated Windows coverage for local room discovery, direct IPv4 through both VPN adapters, password, readiness, repeated races, and host and guest airstrikes. Separate-network matches over each VPN and direct Internet hosting still need acceptance testing. Report the build, connection route, player count, course and steps to reproduce. Keep passwords and private network details out of public reports.
+This release has automated Windows coverage for local room discovery, direct IPv4 through both VPN adapters, password, readiness, repeated races, and host and guest airstrikes. Separate-network matches over each VPN and direct Internet hosting still need acceptance testing. Report the build, connection route, player count, course and steps to reproduce. Keep passwords and private network details out of public reports.
 
 ## Credits and licenses
 

@@ -3,7 +3,7 @@
   <h1>Mashed Netplay</h1>
   <p><strong>Private races for two to four drivers in Mashed: Fully Loaded on Windows.</strong></p>
   <p>A community fork of <a href="https://github.com/mashed-reverse-engineering/MFL-recomp">MFL-recomp</a>.</p>
-  <p><a href="https://github.com/Zaferius/mashed-netplay/releases/download/netplay-v0.1.1-windows-preview/MashedNetplaySetup.exe"><strong>Download Windows Setup</strong></a> · <a href="https://github.com/Zaferius/mashed-netplay/releases/tag/netplay-v0.1.1-windows-preview">Preview release</a> · <a href="#in-game-lobby">Screenshots</a> · <a href="#credits">Credits</a></p>
+  <p><a href="https://github.com/Zaferius/mashed-netplay/releases/download/netplay-v0.1.1-windows-preview/MashedNetplaySetup.exe"><strong>Download Windows Setup</strong></a> · <a href="https://github.com/Zaferius/mashed-netplay/releases/tag/netplay-v0.1.1-windows-preview">Windows release</a> · <a href="#in-game-lobby">Screenshots</a> · <a href="#credits">Credits</a></p>
 </div>
 
 ## In-game lobby
@@ -24,7 +24,7 @@
 
 Use **Join Room** to type the host's IPv4 on your shared LAN, Hamachi or Radmin VPN network. **Join Local Host** connects to another game window on the same PC. Choose **Local Multiplayer** for the original local modes. [Player guide](docs/RELEASE_NOTES.md) · [Connection guide](docs/INTERNET_CONNECTIVITY.md)
 
-## Preview status
+## Compatibility and testing
 
 Two-, three- and four-driver automated races, local Hamachi and Radmin adapter paths, and 26 installer checks passed on one Windows PC. Testing across independent internet connections and on a clean Windows machine is still open. [Test results](docs/TEST_RESULTS.md#first-release-candidate)
 
