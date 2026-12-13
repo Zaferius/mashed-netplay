@@ -53,8 +53,16 @@ namespace MashedNetplaySetup
             var title = Heading("Mashed Netplay", 30F);
             title.ForeColor = Color.White;
             title.BackColor = Color.Transparent;
-            title.Location = new Point(29, 58);
+            title.Location = new Point(29, 46);
             banner.Controls.Add(title);
+            var byline = new LinkLabel {
+                Text = "by Zaferius", AutoSize = true, ForeColor = Color.FromArgb(218, 231, 233),
+                LinkColor = Color.FromArgb(177, 227, 244), ActiveLinkColor = Color.White,
+                BackColor = Color.Transparent, Location = new Point(33, 110), TabStop = true,
+                LinkArea = new LinkArea(3, "Zaferius".Length)
+            };
+            byline.LinkClicked += delegate { OpenProjectLink("https://github.com/Zaferius"); };
+            banner.Controls.Add(byline);
             Controls.Add(banner);
 
             var fieldLabel = Heading("Game folder", 12F);
@@ -105,10 +113,7 @@ namespace MashedNetplaySetup
                 ActiveLinkColor = Ink, VisitedLinkColor = Accent, TabIndex = 3,
                 Location = new Point(33, 467)
             };
-            credits.LinkClicked += delegate {
-                try { Process.Start(new ProcessStartInfo(Upstream) { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception error) { ShowFeedback(error.Message, true); }
-            };
+            credits.LinkClicked += delegate { OpenProjectLink(Upstream); };
             Controls.Add(credits);
 
             uninstall = Action("Uninstall", 482, 453, 116, false, 4);
@@ -120,7 +125,7 @@ namespace MashedNetplaySetup
 
             folder.TextChanged += delegate {
                 UpdateFolderState();
-                ShowFeedback("Your existing game files and saves stay in place.", false);
+                ShowFeedback("", false);
             };
             folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                                        @"Empire Interactive\Mashed Fully Loaded");
@@ -147,6 +152,12 @@ namespace MashedNetplaySetup
             button.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(161, 182, 191);
             button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(16, 70, 89) : Color.FromArgb(224, 235, 239);
             return button;
+        }
+
+        void OpenProjectLink(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception error) { ShowFeedback(error.Message, true); }
         }
 
         void BrowseFolder()

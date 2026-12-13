@@ -1,4 +1,4 @@
-# Mashed Netplay 0.1.1 for Windows
+# Mashed Netplay 0.1.2 for Windows
 
 A Windows multiplayer release from the Mashed Netplay fork of MFL-recomp. It supports private races for two to four drivers using gameplay wire 25. Use the same build on every PC.
 

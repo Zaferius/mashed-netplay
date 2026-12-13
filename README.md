@@ -3,7 +3,7 @@
   <h1>Mashed Netplay</h1>
   <p><strong>Private races for two to four drivers in Mashed: Fully Loaded on Windows.</strong></p>
   <p>A community fork of <a href="https://github.com/mashed-reverse-engineering/MFL-recomp">MFL-recomp</a>.</p>
-  <p><a href="https://github.com/Zaferius/mashed-netplay/releases/download/netplay-v0.1.1-windows-preview/MashedNetplaySetup.exe"><strong>Download Windows Setup</strong></a> · <a href="https://github.com/Zaferius/mashed-netplay/releases/tag/netplay-v0.1.1-windows-preview">Windows release</a> · <a href="#in-game-lobby">Screenshots</a> · <a href="#credits">Credits</a></p>
+  <p><a href="https://github.com/Zaferius/mashed-netplay/releases/latest/download/MashedNetplaySetup.exe"><strong>Download Windows Setup</strong></a> · <a href="https://github.com/Zaferius/mashed-netplay/releases/latest">Windows release</a> · <a href="#in-game-lobby">Screenshots</a> · <a href="#credits">Credits</a></p>
 </div>
 
 ## In-game lobby

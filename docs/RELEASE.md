@@ -42,7 +42,7 @@ $env:MFL_RW_DLL = (Resolve-Path ../mflng-runtime/mflrw.dll).Path
 
 The build writes `MashedNetplaySetup.exe`, the payload ZIP and a payload checksum list to `../build-baseline/release-netplay-0.1.0-preview/windows`. Its explicit allowlist covers the game build, matching bridge, room tools, the pinned runtime DLLs, credits, release notes and license notices. The game reads the original assets and executable from your compatible installation.
 
-The setup built from this branch displays an optional local setup-wallpaper.jpg placed beside its executable. The release build embeds the project artwork and MFL-recomp application icon. Keep local wallpapers out of release assets.
+The setup built from this branch displays an optional local setup-wallpaper.jpg placed beside its executable. The release build embeds the README cover and the MFL-recomp application icon. Keep local wallpapers out of release assets.
 
 Test installation and removal on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`. Supply the earlier two-version setup with `--alternate-installer` to verify removal of both earlier versions. The installer CLI takes `--install` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The Windows build is unsigned. For new builds, follow the [release checklist](#release-checklist).
 
