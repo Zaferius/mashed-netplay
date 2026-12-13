@@ -4,7 +4,7 @@ A Windows multiplayer release from the Mashed Netplay fork of MFL-recomp. It sup
 
 ## What changed in 0.1.3
 
-The Point Winner camera now frames the winning car the same way on guest and host screens, including when they use different window sizes. [Camera test results](TEST_RESULTS.md#point-winner-camera)
+The Point Winner camera now frames the winning car the same way on guest and host screens, including at different window sizes. The camera checks passed in automated two-, three- and four-driver matches on one PC, including guest wins in slots 2, 3 and 4. [Camera test results](TEST_RESULTS.md#point-winner-camera)
 
 ## Install
 

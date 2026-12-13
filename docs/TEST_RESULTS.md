@@ -15,6 +15,20 @@ Checkpoint 2026-12-13. Group tests used two native game processes with automated
 
 An initial mixed-aspect run missed the camera sampling window while bringing the guest forward for a screenshot. The fixture now gathers camera samples from both windows before requesting the screenshot. The initial run is retained in `cup-widescreen.json`.
 
+### Guest winner with three and four drivers
+
+Automated tests used separate game processes on one Windows PC. All guests used the published 0.1.3 setup. The higher-slot tests used a local host build that picked the survivor in the existing elimination fixture and used the release camera and result code. The host ran at 640×480, and at least one guest ran at 1280×720 in every match.
+
+| Drivers | Winning guest slot | Shared race ticks at 18 ms polling | Point Winner close-up samples by slot | Maximum difference from the host |
+| --- | --- | --- | --- | --- |
+| 3 | 2 | 250 | 13, 11, 11 | 0.068% of width and 0.001% of height |
+| 4 | 2 | 153 | 14, 12, 13, 12 | 0.095% of width and 0.0004% of height |
+| 3 | 3 | 218 | 14, 12, 12 | 0.075% of width and 0.00021% of height |
+| 4 | 3 | 145 | 14, 12, 12, 13 | 0.088% of width and 0.00095% of height |
+| 4 | 4 | 164 | 8, 6, 6, 6 | 0.073% of width and 0.00065% of height |
+
+Every window displayed Point Winner and drew the car from the winning guest's slot. The controlled elimination runs did not trigger the off-screen warning icon. Separate normal-race controls with three and four drivers passed all 25 scene and room checks, including the warning icon and camera framing.
+
 ## First release candidate
 
 The **Mashed Netplay 0.1.0 Preview** installer uses the verified wire 25 game and bridge from `a8df1ac`. Fresh evidence is under `release evidence`. The current Windows tests used native game processes and automated inputs on one PC.
