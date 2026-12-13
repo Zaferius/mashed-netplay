@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/netplay/quarry-rally.jpg" alt="Two low-poly race cars sliding through a dusty quarry bend. Original Mashed Netplay artwork." width="100%">
+  <img src="docs/images/readme-cover.jpg" alt="Mashed race cars driving away from an explosion." width="100%">
   <h1>Mashed Netplay</h1>
   <p><strong>Private races for two to four drivers in Mashed: Fully Loaded on Windows.</strong></p>
   <p>A community fork of <a href="https://github.com/mashed-reverse-engineering/MFL-recomp">MFL-recomp</a>.</p>
@@ -34,4 +34,4 @@ The host game simulates the race and MashedServer forwards validated room traffi
 
 ## Credits
 
-Special thanks to **SciLor and the MFL-recomp contributors** for reconstructing and maintaining the PC engine and Windows runtime that Mashed Netplay builds on, and for supporting the fork and its Windows release. **Zafar (Zaferius)** maintains the online rooms, synchronized races and Windows setup. [SciLor](https://github.com/SciLor) · [MFL-recomp upstream](https://github.com/mashed-reverse-engineering/MFL-recomp) · [Full credits](CREDITS.md)
+Special thanks to **SciLor and the MFL-recomp contributors** for reconstructing and maintaining the PC engine and Windows runtime that Mashed Netplay builds on, and for supporting the fork and its Windows release. **Zafer (Zaferius)** maintains the online rooms, synchronized races and Windows setup. [SciLor](https://github.com/SciLor) · [MFL-recomp upstream](https://github.com/mashed-reverse-engineering/MFL-recomp) · [Full credits](CREDITS.md)
