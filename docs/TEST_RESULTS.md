@@ -1,5 +1,20 @@
 # Test results
 
+## Point Winner camera
+
+Checkpoint 2026-12-13. Group tests used two native game processes with automated inputs on one Windows PC. The fixture samples the viewport during the winner vehicle draw, before the standings HUD resets it.
+
+| Check | Result | Report |
+| --- | --- | --- |
+| Before the fix | The camera assertion was the only failure out of 25 checks. Vertical view windows were 0.80 on the host and 0.45 on the guest. The winner vehicle centre differed by 15.9% of the screen height. The run shared 171 race ticks at 18 ms polling. | `cup-baseline.json` |
+| Matched window sizes | All 25 checks passed with a 0.80 vertical view window and matching winner framing. The run shared 197 race ticks at 18 ms polling. | `cup-group.json` |
+| Host at 640×480 and guest at 1280×720 | All 25 checks passed. The viewport widened for the guest and both windows matched the winner framing within 0.1% of the screen width and height. The run shared 197 race ticks at 18 ms polling. | `cup-widescreen-final.json`, `client-point-winner-final.png` |
+| Room admission | The 19 native pipe checks and 30 QUIC admission checks passed. | `native-pipe.json`, `admission.json` |
+| Legacy and offline | The direct v18 mortar and impact run passed 23 checks with 795 shared ticks at 7 ms polling. Offline Standard Play reached Current Standings. | `v18-mortar.json`, `offline.json` |
+| Installer | All 26 checks passed, including the 21-file allowlist, pinned runtime hashes, earlier v18 and v19 removals, and preservation of original game files. | `installer.json` |
+
+An initial mixed-aspect run missed the camera sampling window while bringing the guest forward for a screenshot. The fixture now gathers camera samples from both windows before requesting the screenshot. The initial run is retained in `cup-widescreen.json`.
+
 ## First release candidate
 
 The **Mashed Netplay 0.1.0 Preview** installer uses the verified wire 25 game and bridge from `a8df1ac`. Fresh evidence is under `release evidence`. The current Windows tests used native game processes and automated inputs on one PC.

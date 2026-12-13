@@ -26,6 +26,8 @@ Use **Join Room** to type the host's IPv4 on your shared LAN, Hamachi or Radmin 
 
 ## Compatibility and testing
 
+Version 0.1.3 fixes the guest camera on the Point Winner screen so the winning car is framed as it is on the host. [Camera test results](docs/TEST_RESULTS.md#point-winner-camera)
+
 Two-, three- and four-driver automated races, local Hamachi and Radmin adapter paths, and 26 installer checks passed on one Windows PC. Testing across independent internet connections and on a clean Windows machine is still open. [Test results](docs/TEST_RESULTS.md#first-release-candidate)
 
 ## Build and contribute

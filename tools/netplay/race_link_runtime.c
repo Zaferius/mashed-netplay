@@ -20,6 +20,10 @@ extern RwMatrix *RwMatrixUpdate(RwMatrix *matrix);
 extern char *rwp_owner_object_get(RpAtomic *atomic);
 extern RwMatrix *rwp_object_get_matrix(int index);
 extern RwCamera *get_viewport_camera(int index);
+extern RwCamera *RwCameraSetViewWindow(RwCamera *, RwV2d *);
+#if MFL_FIX_WIDESCREEN
+extern void mfl_widescreen_standings_window(void *camera);
+#endif
 extern int rwp_object_get_type(int index);
 extern void rwp_object_activate(int index, const RwV3d *force, const RwV3d *point);
 extern RwpObjectDesc g_rwp_objects[32];
@@ -85,6 +89,7 @@ static double render_tick;
 static float render_step, standings_elapsed;
 unsigned int g_mfl_render_samples, g_mfl_render_blends;
 float g_mfl_render_view_y, g_mfl_render_elapsed;
+RwV2d g_mfl_cup_view_window;
 #endif
 
 extern int g_race_phase, g_tick_number, g_race_clock_a, game_mode, player_count;
@@ -2466,9 +2471,21 @@ static void apply_camera(const float *components, float fov, int phase)
     for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
         ((float *)&pose)[i + i / 3] = components[i];
     RwFrameTransform(camera, &pose, rwCOMBINEREPLACE);
-    /* Use the local display aspect and the host's vertical field of view.
-       Standings configure their own view window for the score panel. */
-    if (MFL_FIX_DEVELOPER_NETPLAY_GROUP || phase != RACE_PHASE_STANDINGS) {
+    if (phase == RACE_PHASE_STANDINGS) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        RwCamera *viewport = get_viewport_camera(0);
+        /* The native cup scene uses a separate lens. Its viewport must
+           keep that framing when we restore the host's camera pose. */
+        if (viewport) {
+#if MFL_FIX_WIDESCREEN
+            mfl_widescreen_standings_window(viewport);
+#else
+            RwV2d window = {0.8f, 0.8f};
+            RwCameraSetViewWindow(viewport, &window);
+#endif
+        }
+#endif
+    } else {
         *(float *)(g_car_8c7460 + 0x58) = fov;
         camera_update_view_window(g_car_8c7460);
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
@@ -2476,7 +2493,6 @@ static void apply_camera(const float *components, float fov, int phase)
             RwCamera *viewport = get_viewport_camera(0);
             RwCamera *world = *(RwCamera **)(g_car_8c7460 + 0x84);
             if (viewport && world && viewport != world) {
-                extern RwCamera *RwCameraSetViewWindow(RwCamera *, RwV2d *);
                 RwV2d window = RwCamera_viewWindow(world);
                 RwCameraSetViewWindow(viewport, &window);
             }
@@ -3579,8 +3595,16 @@ void mfl_netplay_score_row_drawn(int slot)
 
 void mfl_netplay_cup_drawn(int slot)
 {
-    if (g_mfl_netplay_frame.result.id && g_race_phase == RACE_PHASE_STANDINGS)
+    if (g_mfl_netplay_frame.result.id && g_race_phase == RACE_PHASE_STANDINGS) {
         g_mfl_netplay_cup_winner = slot + 1;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (test_scene) {
+            RwCamera *viewport = get_viewport_camera(0);
+            if (viewport)
+                g_mfl_cup_view_window = RwCamera_viewWindow(viewport);
+        }
+#endif
+    }
 }
 
 int mfl_netplay_match_score_visible(void)

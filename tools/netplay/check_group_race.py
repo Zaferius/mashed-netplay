@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import socket
+from statistics import median
 import struct
 import subprocess
 import time
@@ -31,6 +32,7 @@ SCENE_SYMBOLS = (
     "g_mfl_test_barrel_label", "g_mfl_render_barrel_label", "g_mfl_world_moved",
     "g_mfl_render_samples", "g_mfl_render_blends", "g_mfl_render_view_y", "g_mfl_render_elapsed",
     "g_particles_653168",
+    "g_aux_camera", "g_vehicle_table", "g_mfl_netplay_cup_winner", "g_mfl_cup_view_window",
 )
 AIRSTRIKE_SYMBOLS = ("g_hudpanel_658538", "g_hudpanel_658450", "g_load_6582c0", "g_mfl_airstrike_impacts")
 WRECK_SYMBOLS = ("g_mfl_wreck_flames", "g_mfl_wreck_flame_position", "g_mfl_wreck_part_flames")
@@ -103,6 +105,34 @@ class Game:
         position = struct.unpack("<3f", self.read(self.addresses[WRECK_SYMBOLS[1]], 12))
         parts = struct.unpack("<I", self.read(self.addresses[WRECK_SYMBOLS[2]], 4))[0]
         return count, position, parts
+
+    def cup_framing(self, winner):
+        if not 1 <= winner <= 4:
+            return None
+        camera = struct.unpack("<I", self.read(self.addresses["g_aux_camera"], 4))[0]
+        if not camera:
+            return None
+        frame = struct.unpack("<I", self.read(camera + 4, 4))[0]
+        if not frame:
+            return None
+        drawn = struct.unpack("<I", self.read(self.addresses["g_mfl_netplay_cup_winner"], 4))[0]
+        if drawn != winner:
+            return None
+        # The HUD resets the viewport after the cup, so use the view
+        # window recorded in the actual car draw, not the idle camera.
+        view_x, view_y = struct.unpack("<2f", self.read(self.addresses["g_mfl_cup_view_window"], 8))
+        pose = struct.unpack("<16f", self.read(frame + 0x10, 64))
+        centre = self.addresses["g_vehicle_table"] + (winner - 1) * 0x2ac + 0x258
+        origin = struct.unpack("<3f", self.read(centre, 12))
+        delta = [origin[i] - pose[12 + i] for i in range(3)]
+        depth = sum(delta[i] * pose[8 + i] for i in range(3))
+        if depth <= 0 or view_x <= 0 or view_y <= 0:
+            return None
+        return {
+            "x": sum(delta[i] * pose[i] for i in range(3)) / (depth * view_x),
+            "y": sum(delta[i] * pose[4 + i] for i in range(3)) / (depth * view_y),
+            "depth": depth, "view_x": view_x, "view_y": view_y, "winner_drawn": drawn,
+        }
 
     def airstrike(self, slot):
         cursor = self.addresses[AIRSTRIKE_SYMBOLS[0]] + 0x6c * slot
@@ -300,6 +330,7 @@ def run(args, report):
         outcomes = {}
         visible_projectiles = [set() for _ in games[1:]]
         scene_samples = [[] for _ in games]
+        cup_samples = [[] for _ in games]
         airstrike_samples = [[] for _ in games]
         scene_image_saved = False
         while time.monotonic() - before < args.timeout and all(g.child.poll() is None for g in games):
@@ -322,9 +353,15 @@ def run(args, report):
                     airstrike_samples[i].append(games[i].airstrike(args.airstrike_shooter - 1) | {"tick": state["tick"]})
                 if args.scene_presentation and state["phase"] in (6, 7):
                     scene_samples[i].append(games[i].scene_visuals() | {"phase": state["phase"], "round": state["round"]})
+                    if state["phase"] == 7:
+                        framing = games[i].cup_framing(state["winner"])
+                        if framing:
+                            cup_samples[i].append(framing | {"tick": state["tick"], "round": state["round"]})
                     if args.scene_image and i == 1 and not scene_image_saved:
                         scene = scene_samples[i][-1]
-                        if state["phase"] == 7 and scene["point_winner_labels"] and scene["standings_time"] >= 1.5:
+                        if (state["phase"] == 7 and framing and scene["point_winner_labels"]
+                                and all(sum(row["round"] == state["round"] for row in samples) >= 5
+                                        for samples in cup_samples)):
                             from ctypes import byref
                             from check_online_controls import Menu, USER, game_window, win
                             window = object.__new__(Menu)
@@ -367,7 +404,7 @@ def run(args, report):
                 outcomes[authority["round"]] = [s["native_points"] for s in last]
                 scene_visible = not args.scene_presentation or (
                     all(samples and samples[-1]["point_winner_labels"] for samples in scene_samples) and
-                    all(samples[-1]["standings_time"] >= 2.05 for samples in scene_samples[1:]))
+                    all(samples[-1]["standings_time"] >= 2.20 for samples in scene_samples[1:]))
                 if (len(outcomes) >= args.rounds and scene_visible) or authority["phase"] == 11:
                     break
             time.sleep(0.018)
@@ -441,6 +478,26 @@ def run(args, report):
             checks["airstrike_detonates_once_on_authority_only"] = (
                 evidence[0]["native_impacts"] == 1 and all(not row["native_impacts"] for row in evidence[1:]))
         if args.scene_presentation:
+            # Match each round separately. Horizontal view depends on the
+            # display aspect, while vertical view and framing should agree.
+            framing = []
+            for lane in cup_samples:
+                summaries = {}
+                for round_no in outcomes:
+                    samples = [row for row in lane if row["round"] == round_no]
+                    if len(samples) >= 5:
+                        summaries[round_no] = {
+                            key: median(row[key] for row in samples) for key in ("x", "y", "depth", "view_x", "view_y")
+                        } | {"samples": len(samples), "winner": samples[-1]["winner_drawn"]}
+                framing.append(summaries)
+            report["cup_framing"] = framing
+            checks["point_winner_camera_matches_host"] = bool(outcomes) and all(
+                round_no in framing[0] and round_no in peer
+                and peer[round_no]["winner"] == framing[0][round_no]["winner"]
+                and abs(peer[round_no]["view_y"] - framing[0][round_no]["view_y"]) <= 0.001
+                and abs(peer[round_no]["x"] - framing[0][round_no]["x"]) <= 0.05
+                and abs(peer[round_no]["y"] - framing[0][round_no]["y"]) <= 0.05
+                for peer in framing[1:] for round_no in outcomes)
             peers = scene_samples[1:]
             report["scene_visuals"] = [
                 {key: max(sample[key] for sample in lane) for key in lane[0]} if lane else {}

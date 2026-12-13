@@ -50,7 +50,7 @@ Test installation and removal on disposable compatible copies. Pass the installe
 
 1. Verify that the candidate descends from upstream `624e5259adab7444f14e87f1c4bd0eafb92bc8fb`. Check the source delta for original game files, profiles and lab folders.
 2. Verify that setup embeds the audited ZIP and that its runtime hashes match the allowlist. Keep the installer test results with the exact setup hash.
-3. Supply the matching FFmpeg 7.1 source and build script and the locked MPL-2.0 `attohttpc 0.30.1` crate source as separate release assets. Identify the exact matching fork commit in the public notes. [Contents and licenses](RELEASE_AUDIT.md)
+3. Place the matching fork source, FFmpeg 7.1 source and build files, locked MPL-2.0 `attohttpc 0.30.1` crate source and SHA-256 checksums in `Third-Party-Source.zip`. Identify the exact matching fork commit in the public notes. [Contents and licenses](RELEASE_AUDIT.md)
 4. Record the coverage of the [VPN playtest](INTERNET_CONNECTIVITY.md#hamachi-and-radmin-vpn-playtest) and clean Windows installation and removal. Independent-network and clean Windows acceptance are open for 0.1.0 Preview and are identified in the release notes.
 5. Use the existing GitHub fork, preserve upstream credit and exclude original copyrighted game files. Keep the [player release notes](RELEASE_NOTES.md) and asset checksums with the build.
 

@@ -1,6 +1,10 @@
-# Mashed Netplay 0.1.2 for Windows
+# Mashed Netplay 0.1.3 for Windows
 
 A Windows multiplayer release from the Mashed Netplay fork of MFL-recomp. It supports private races for two to four drivers using gameplay wire 25. Use the same build on every PC.
+
+## What changed in 0.1.3
+
+The Point Winner camera now frames the winning car the same way on guest and host screens, including when they use different window sizes. [Camera test results](TEST_RESULTS.md#point-winner-camera)
 
 ## Install
 
