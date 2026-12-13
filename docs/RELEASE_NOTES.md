@@ -1,4 +1,4 @@
-# Mashed Netplay 0.1.0 Preview
+# Mashed Netplay 0.1.1 Windows Preview
 
 A Windows multiplayer preview from the Mashed Netplay fork of MFL-recomp. It supports private races for two to four drivers using gameplay wire 25. Use the same build on every PC.
 
@@ -6,7 +6,7 @@ A Windows multiplayer preview from the Mashed Netplay fork of MFL-recomp. It sup
 
 1. Start with a compatible PC installation of **Mashed: Fully Loaded** and the Microsoft Visual C++ 2015–2022 Redistributable **x86**. The setup uses the existing game executable and assets from your installation.
 2. Close any Netplay game and room tool windows. If an earlier patch is installed, use its setup or the current setup to uninstall it first. Very early path-only receipts can require their original setup.
-3. Launch `MashedNetplaySetup.exe` and select the game folder. In the current setup, choose **Install** or **Uninstall**. In the original 0.1.0 Windows preview, choose **Yes** to install or **No** to uninstall.
+3. Launch `MashedNetplaySetup.exe` and select the game folder. Choose **Install** or **Uninstall** in the same window.
 4. Run `MFLng.netplay.exe`. Choose **Multiplayer → Online Multiplayer** for private rooms or **Multiplayer → Local Multiplayer** for local play.
 
 ## Play over LAN or VPN
