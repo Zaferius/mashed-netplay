@@ -24,7 +24,7 @@ static int mfl_setup_valid(const MflRaceSetup *s)
 {
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
     unsigned int i, colours = 0;
-    if (s->drivers < 3 || s->drivers > 4)
+    if (s->drivers < 2 || s->drivers > 4)
         return 0;
     for (i = 0; i < MFL_NETPLAY_CARS; ++i) {
         if (i >= s->drivers) {
@@ -51,7 +51,11 @@ typedef struct {
 
 /* Physics can stop before the wreck disappears. Only mirror these render bits,
    never the frame pointers, lighting state or local resource flags. */
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+enum { MFL_BODY_FLAGS = 0x3cf8, MFL_PART_WORDS = 4 };
+#else
 enum { MFL_BODY_FLAGS = 0x3438, MFL_PART_WORDS = 4 };
+#endif
 typedef struct {
     unsigned int flags, variant, status, controls_disabled;
     float damage[2];
@@ -137,7 +141,16 @@ typedef struct {
 } MflNetplayProp;
 
 enum { MFL_IMPACTS = 16, MFL_IMPACT_WINDOW = 18 };
-enum { MFL_FX_MORTAR, MFL_FX_ROCKET, MFL_FX_EXHAUST, MFL_FX_BLAST, MFL_FX_KINDS };
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+enum { MFL_WRECK_FRONT_PART = 0x50, MFL_WRECK_REAR_PART = 0x5a, MFL_WRECK_PARTS = 10 };
+#endif
+enum { MFL_FX_MORTAR, MFL_FX_ROCKET, MFL_FX_EXHAUST, MFL_FX_BLAST,
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+       MFL_FX_GROUND_FIRE, MFL_FX_WEAPON_SPARK, MFL_FX_CAR_FIRE, MFL_FX_SCENE_BLAST,
+       MFL_FX_SHELL_EJECTION, MFL_FX_SHOTGUN_FLASH, MFL_FX_SHOTGUN_HIT, MFL_FX_FLASHBANG,
+       MFL_FX_TYRE_SMOKE, MFL_FX_WRECK_FIRE, MFL_FX_WRECK_PART_FIRE,
+#endif
+       MFL_FX_KINDS };
 
 typedef struct {
     unsigned int serial, tick;
@@ -145,10 +158,51 @@ typedef struct {
     union {
         struct { float smoke_scale, mark_scale, surface_pose[MFL_MATRIX_COMPONENTS]; };
         struct { float small_scale, large_scale, spark_position[3]; };
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        struct {
+            float colour_low, colour_high, size[2], velocity[3], acceleration[3];
+            float life, extra, flags, particle_kind;
+        } tyre;
+        struct {
+            float car, first_part, scale[MFL_WRECK_PARTS];
+        } wreck_parts;
+#endif
         float grey;
     };
     unsigned int kind;
 } MflNetplayImpact;
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+enum {
+    MFL_RWP_OBJECTS = 200, MFL_COURSE_OBJECTS = 256, MFL_WORLD_OBJECTS = MFL_RWP_OBJECTS + MFL_COURSE_OBJECTS,
+    MFL_WORLD_BANKS = (MFL_WORLD_OBJECTS + MFL_EFFECT_PAGE_SLOTS - 1) / MFL_EFFECT_PAGE_SLOTS,
+    MFL_FLAME_PARTICLES = 25
+};
+enum { MFL_BRAKE_SHIFT = 0, MFL_WARNING_SHIFT = 4, MFL_POINT_LABEL_SHIFT = 8 };
+
+typedef struct {
+    unsigned int label, visible;
+    float pose[MFL_MATRIX_COMPONENTS];
+} MflNetplayWorldObject;
+
+typedef struct {
+    float position[3], age, angle;
+} MflNetplayFlame;
+
+typedef struct {
+    unsigned int count, laser;
+    unsigned char colour[4];
+    float laser_pose[MFL_MATRIX_COMPONENTS], glow_position[3];
+    MflNetplayFlame flames[MFL_FLAME_PARTICLES];
+} MflNetplayWeaponVisual;
+
+enum { MFL_STRIKE_CURSOR = 1, MFL_STRIKE_HIT = 2, MFL_STRIKE_LOCK = 4, MFL_STRIKE_MISSILE = 8 };
+typedef struct {
+    unsigned int flags;
+    float x, y, hover;
+    float missile_pose[MFL_MATRIX_COMPONENTS];
+} MflNetplayAirstrike;
+#endif
 
 typedef struct {
     unsigned int tick, clock, phase, course, round, phase_timer;
@@ -179,19 +233,35 @@ typedef struct {
     float camera_pose[MFL_MATRIX_COMPONENTS], camera_fov;
     unsigned int props[2], prop_visible[2], prop_tick[MFL_PROP_BANKS], omit_props;
     MflNetplayProp prop[MFL_PROPS];
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    struct MflNetplayVehicleAppearance {
+        float spin[4], steering[4];
+        float light_factor, size_factor;
+    } appearance[MFL_NETPLAY_CARS];
+    unsigned int presentation;
+    float gun_angles[MFL_NETPLAY_CARS][3];
+    unsigned int weapon_visual_mask, world_mask[MFL_WORLD_BANKS];
+    MflNetplayWeaponVisual weapon_visual[MFL_NETPLAY_CARS];
+    MflNetplayWorldObject world[MFL_WORLD_OBJECTS];
+    MflNetplayAirstrike airstrike[MFL_NETPLAY_CARS];
+    unsigned int airstrike_enabled;
+#endif
 } MflNetplayFrame;
 
 typedef struct {
     MflInputSample sample;
     unsigned int result_ack, round;
     unsigned int match_exit_ack;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    int aim_x, aim_y;
+#endif
 } MflNetplayInput;
 
 /* Supply one message to send or one message to receive per call. Return 1 for a
    message, 0 for no progress, or -1 when the configured socket cannot open. */
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
-#define MFL_RACE_LINK_ENTRY "mfl_race_link_v19"
-#define MFL_RACE_LINK_FUNCTION mfl_race_link_v19
+#define MFL_RACE_LINK_ENTRY "mfl_race_link_v25"
+#define MFL_RACE_LINK_FUNCTION mfl_race_link_v25
 #else
 #define MFL_RACE_LINK_ENTRY "mfl_race_link_v18"
 #define MFL_RACE_LINK_FUNCTION mfl_race_link_v18

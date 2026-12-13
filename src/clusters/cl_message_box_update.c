@@ -1,6 +1,10 @@
 // cluster-entries: message_box_update
 /* Installed cluster message_box_update (tools/cluster_install.py from output/cluster_pilot_x4/message_box_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "mfl_online_menu.h"
+#endif
 extern __declspec(dllimport) void __stdcall PostQuitMessage(int exit_code);
 /*0069d1e0*/ extern int g_frontend_state;
 /*0069cfd0*/ extern int g_message_state;
@@ -274,6 +278,10 @@ void message_box_update(void)
       break;
     case MSG_TO_MAIN_MENU:
       if (g_message_box_69cff8 != 0) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (mfl_online_end_race())
+          break;
+#endif
         app_flag_76e7f8_set();
         g_menu_69d6b4 = 0;
         menu_page_enter(7, 0);
@@ -285,6 +293,10 @@ void message_box_update(void)
       break;
     case MSG_TO_FRONTEND:
       if (g_message_box_69cff8 != 0) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (mfl_online_end_race())
+          break;
+#endif
         app_flag_76e7fc_set();
         ui_input_mode_menu();
         menu_page_enter(1, 0);

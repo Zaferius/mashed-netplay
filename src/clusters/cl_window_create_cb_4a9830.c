@@ -3,6 +3,10 @@
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
 #include "mfl_online_menu.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+extern struct MenuRecord g_menu_records[14];
+extern int g_menu_current, g_frontend_state, g_menu_fade_alpha, g_app_state, g_message_state;
+#endif
 extern __declspec(dllimport) int __stdcall GetMenu(int hwnd);
 extern __declspec(dllimport) int __stdcall CheckMenuItem(int hmenu, unsigned int id, unsigned int flags);
 extern __declspec(dllimport) int __stdcall SetCapture(int hwnd);
@@ -39,6 +43,8 @@ extern void mfl_movie_mute_refresh(void);      /* clusters/cl_sound_volume_to_di
 #define WM_DESTROY 0x02
 #define WM_ACTIVATE 0x06
 #define WM_KEYDOWN 0x100
+#define WM_KEYUP 0x101
+#define WM_CHAR 0x102
 #define WM_COMMAND 0x111
 #define WM_MOUSEMOVE 0x200
 #define WM_LBUTTONDOWN 0x201
@@ -80,12 +86,57 @@ int window_create_cb_4a9830_n(int hwnd, unsigned int msg, unsigned int wparam, i
 
 {
 #if MFL_FIX_DEVELOPER_NETPLAY
-  if (msg == 0x0102u && mfl_online_char(wparam))    /* WM_CHAR */
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  if (msg == WM_KEYDOWN && wparam == 27 && !(lparam & 0x40000000) && mfl_online_cancel_race_start())
     return 0;
-  if (msg == WM_KEYDOWN && wparam == 27 && mfl_online_pump()) {
-    mfl_online_cancel_text();
+#endif
+  if ((msg == WM_KEYUP && wparam == 13) || (msg == WM_ACTIVATE && (wparam & 0xffff) == 0))
+    mfl_online_enter_released();
+  if (msg == WM_CHAR && wparam != 13 && mfl_online_char(wparam))
     return 0;
+  if ((g_app_state == APP_STATE_MAIN_LOOP_INIT || g_app_state == APP_STATE_MENU) &&
+      g_menu_current > 0 && g_menu_current < 14 && !g_message_state) {
+    const struct MenuRecord *menu = &g_menu_records[g_menu_current];
+    int parent = g_menu_records[g_menu_current - 1].page_id;
+    if (mfl_online_mouse_page(menu->page_id, menu->item_list, parent)) {
+      if (msg == 0x20u && (short)lparam == 1) {  /* WM_SETCURSOR, HTCLIENT */
+        mfl_online_arrow();
+        return 1;
+      }
+      if (g_frontend_state == 3 && g_menu_fade_alpha == 0) {
+        if (wparam == 13 && mfl_online_page(menu->page_id)) {
+          if (msg == WM_KEYDOWN) {
+            mfl_online_enter(menu->selected, (lparam & 0x40000000) != 0);
+            return 0;
+          }
+          if (msg == WM_CHAR)
+            return 0;
+        }
+        if (msg == WM_KEYDOWN && (wparam == 38 || wparam == 40) && mfl_online_page(menu->page_id)) {
+          mfl_online_queue_direction(wparam == 40);
+          return 0;
+        }
+        if (menu->page_id == MFL_PAGE_ONLINE_OPTIONS && msg == WM_KEYDOWN &&
+            (wparam == 37 || wparam == 39)) {
+          mfl_online_option_move(menu->selected, wparam == 37 ? -1 : 1);
+          return 0;
+        }
+        if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) {
+          if (msg == WM_LBUTTONDOWN)
+            mfl_online_pointer(hwnd, menu->page_id, (short)lparam, (short)(lparam >> 16));
+          return 0;
+        }
+        if (menu->page_id != MENU_PAGE_MAIN &&
+            (msg == WM_RBUTTONDOWN ||
+             (msg == WM_KEYDOWN && wparam == 27 && !(lparam & 0x40000000)))) {
+          mfl_online_queue_back();
+          return 0;
+        }
+      }
+    }
   }
+  if ((msg == WM_ACTIVATE && (wparam & 0xffff) == 0) || msg == WM_DESTROY)
+    mfl_online_cursor(0);
 #endif
   if (msg == WM_MOUSEMOVE) {
     if (g_data_771a44 == 0) {

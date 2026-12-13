@@ -1,4 +1,9 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_shotgun_flash(const float *position, float scale);
+extern void mfl_netplay_shotgun_hit(const RwMatrix *matrix);
+#endif
 /*0040fe20*/ extern int __cdecl race_setup_slot_used(undefined4 p0);
 /*004220f0*/ extern int vehicle_get_position_158();
 /*00424760*/ extern undefined __cdecl car_damage_at_world_point(undefined4 p0, undefined4 p1, struct RwV3d *p2);
@@ -142,6 +147,9 @@ void weapon_shotgun_fire_shot(int *weapon)
     /* muzzle flash, scale jittered between 0.9 and 1.1 */
     rand_scale = (double)rp_random_float_range(SPARK_FX_SCALE_MIN_BITS,SPARK_FX_SCALE_MAX_BITS);
     fx_emitter_spawn_b_default(&shot.flash_pos_x,&g_car_62ac74,MUZZLE_FX_SIZE_BITS,(fx_scale = (float)rand_scale, *(int *)&fx_scale));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    mfl_netplay_shotgun_flash(&shot.flash_pos_x, fx_scale);
+#endif
     hit_normal_ptr = &shot.hit_normal_x;
     muzzle_pos_ptr = &shot.muzzle_pos;
     weapon_rw = weapon_get_rw_801b14();
@@ -168,6 +176,9 @@ void weapon_shotgun_fire_shot(int *weapon)
       shot.impact_scale.z = 1.0;
       RwMatrixScale(&shot.spark_matrix,&shot.impact_scale,rwCOMBINEPRECONCAT);
       particle_pool_find_oldest_or_free(1,&shot.spark_matrix,&shot.spark_r);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      mfl_netplay_shotgun_hit(&shot.spark_matrix);
+#endif
     }
     /* impulse direction for this muzzle, scaled by 40 */
     slot_or_result = 0;

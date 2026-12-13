@@ -1,5 +1,13 @@
 # Netplay architecture
 
+## Current game and room integration
+
+The game in the host window owns physics, race results and damage. The installer uses the flexible wire 25 group layout for two to four drivers. Guests receive the host's numbered state and presentation events. The passive game interpolates native camera and car poses and replays selected effects, including the Point Winner label, distance warnings, tyre smoke, moving barrels, wreck fire and airstrikes. [Guest scene evidence](TEST_RESULTS.md#guest-race-and-standings-rendering)
+
+The native online menus control a separate room helper. The host starts the race in each participant's existing game window after connected guests ready up. Room membership can persist between races. [Room server architecture](SERVER_ARCHITECTURE.md#current-flexible-rooms-and-the-native-lobby) · [Current wire format](NETWORK_PROTOCOL.md#group-gameplay-wire-25)
+
+## Earlier developer experiments
+
 The Player 2 loopback prototype injects the second human slot's controls through the native input record. Automated races verified motion, timeout to neutral and the transition to standings. That path is available for the host to consume remote input in the two-process prototype.
 
 ## Synchronization decision for the first connection

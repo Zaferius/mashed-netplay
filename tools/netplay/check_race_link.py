@@ -1629,9 +1629,15 @@ def run(host, client, options, managed=None):
                 addresses = image_addresses(exe, SYMBOLS)
                 env = environment(exe, role, ports, options)
                 env.pop("MFL_NETPLAY_BRIDGE_PORT", None)
-                env.pop("MFL_NETPLAY_ROOM_RACE", None)
+                for name in ("RACE", "COLOURS", "MODEL"):
+                    env.pop(f"MFL_NETPLAY_ROOM_{name}", None)
                 if managed and role == "H":
                     env["MFL_NETPLAY_ROOM_RACE"] = room.plan["environment"]
+                    plan = room.plan["match"]
+                    if "colours" in plan:
+                        env["MFL_NETPLAY_ROOM_COLOURS"] = "".join(map(str, plan["colours"][:2]))
+                    if "model_group" in plan["options"]:
+                        env["MFL_NETPLAY_ROOM_MODEL"] = str(plan["options"]["model_group"])
                 if room:
                     env["MFL_NETPLAY_BRIDGE_PORT"] = str(room.bridges[role])
                 game = subprocess.Popen([str(exe)], cwd=exe.parent, env=env)

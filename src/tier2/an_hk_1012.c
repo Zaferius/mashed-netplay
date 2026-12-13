@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_shell_ejection(const float *position, const float *velocity);
+#endif
 /*00406d40*/ extern int __cdecl fx_object_timer_subtract_by_id(undefined4 p0, undefined4 p1);
 /*00419fa0*/ extern double ai_get_float_8c9980();
 /*00419fb0*/ extern int ai_bot_set_cooldown_78();
@@ -117,6 +121,9 @@ void weapon_machinegun_fire(WeaponSlot *slot_arg)
       frame.shell_pos.y = frame.muzzle_dir.y + frame.muzzle_dir.y + frame.shell_pos.y;
       frame.shell_pos.z = frame.muzzle_dir.z + frame.muzzle_dir.z + frame.shell_pos.z;
       fx_spawn_burst_default_scale(&frame.shell_pos,1,&frame.shell_vel_x,&slot_arg,&frame.zero_vec_x,0x40a00000);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      mfl_netplay_shell_ejection(&frame.shell_pos.x, &frame.shell_vel_x);
+#endif
     }
     if (slot_value == -1) {
       slot_value = weapon_effect_get_slot_value_a(slot->player);

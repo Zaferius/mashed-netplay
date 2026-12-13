@@ -309,15 +309,15 @@ The --join and --join-local modes open the guest window. The latter restricts th
 
 ## Native online entry
 
-Build the x86 netplay game after the menu changes. In the test copy place MashedRooms.exe and MashedServer.exe beside MFLng.netplay.exe. Keep the matching bridge DLL in mflng. Open the game without either netplay role. At the main menu select Online Multiplayer. Join Room opens the private invitation form. Join Local Host opens the same form with loopback-only validation. Start the actual role from the form after admission. The development probe checks both paths using menu input driven by the test build.
+Build the x86 netplay game after the menu changes. In the test copy place MashedRooms.exe and MashedServer.exe beside MFLng.netplay.exe. Keep the matching bridge DLL in mflng. Open the game without either netplay role. Select **Multiplayer → Online Multiplayer** to open the room list. Listed open rooms join directly and locked rooms prompt for the password. **Join Room** opens the host IPv4 form for unlisted rooms. **Join Local Host** uses loopback. The development probes exercise these paths using menu input driven by the test build.
 
 ```powershell
-python tools/netplay/check_online_menu.py ../phase10-host-game/MFLng.netplay.exe ../evidence/native-online.json
-python tools/netplay/check_online_menu.py ../phase10-client-game/MFLng.netplay.exe ../evidence/native-local.json --local
+python tools/netplay/check_online_controls.py ../group-game-1/MFLng.netplay.exe ../group-game-2/MFLng.netplay.exe ../evidence/native-online.json --drivers 2 --flexible
+python tools/netplay/check_lan_browser.py ../group-game-1/MFLng.netplay.exe ../group-game-2/MFLng.netplay.exe ../evidence/native-local.json
 ```
 
 See the [installer preview](RELEASE.md) for packaging separate from the development copies.
 
 ## Group and in-game room builds
 
-See [Group Racing](GROUP_RACING.md) for the current v18 and v19 build and launch matrix. The in-game menus require a current MashedServer.exe beside the game. Test both the join and host form paths with `check_online_menu.py --mode`. Use a compatible game executable, a fresh JSON evidence path and one of `host`, `join`, `local` or `password`. The Phase 5 runner retains its default sample interval. Use `--sample-ms 5` for a higher-frequency repeat on an isolated pair. It changes observation cadence only.
+See [Group Racing](GROUP_RACING.md) for the unified wire 25 group build and separate direct v18 developer lane, including the group airstrike fixture. The in-game menus require a current MashedServer.exe beside the game. Use the native menu probes above with two compatible disposable game copies and fresh evidence paths. The Phase 5 runner retains its default sample interval. Use `--sample-ms 5` for a higher-frequency repeat on an isolated pair. It changes observation cadence only.

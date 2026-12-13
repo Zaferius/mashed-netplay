@@ -19,26 +19,44 @@ RUNTIME = {
     "mflng/swscale-8.dll": "7fa72483c08b8f42586c5620f3f69c4916443d7b67edc2b6defc85cae2b2c9c8",
 }
 NOTICES = ("ffmpeg", "libpng", "lua40", "miniaudio", "qhull", "winpthreads", "zlib")
+PROJECT_FILES = {
+    "mflng/netplay-guide.md": REPO / "docs/RELEASE_NOTES.md",
+    "mflng/netplay-credits.md": REPO / "CREDITS.md",
+    **{f"mflng/netplay-notices/{name}.txt": REPO / "third_party/LICENSES" / f"{name}.txt"
+       for name in NOTICES},
+}
+SERVER_NOTICES = "mflng/netplay-notices/mashedserver.txt"
+GAME_FILES = {"ours.exe": "MFLng.netplay.exe", "mfl_race_link.dll": "mflng/mfl_race_link.dll"}
+ROOM_FILES = ("MashedServer.exe", "MashedRooms.exe")
 STOCK = "d52ca4a5995875b6d052707188e2c6d065f41766"
 
 
 def server_notices():
+    cargo = {"cwd": REPO / "server"}
+    target = "x86_64-pc-windows-msvc"
     metadata = json.loads(subprocess.check_output([
-        "cargo", "metadata", "--locked", "--format-version", "1",
-        "--filter-platform", "x86_64-pc-windows-msvc",
-    ], cwd=REPO / "server"))
-    active = {node["id"] for node in metadata["resolve"]["nodes"]}
-    dependencies = [pkg for pkg in metadata["packages"] if pkg["id"] in active and pkg["source"]]
+        "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target,
+    ], **cargo))
+    tree = subprocess.check_output([
+        "cargo", "tree", "--locked", "--target", target, "--edges", "normal,build",
+        "--prefix", "none", "--format", "{p}",
+    ], text=True, **cargo)
+    selected = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+    dependencies = [pkg for pkg in metadata["packages"]
+                    if (pkg["name"], "v" + pkg["version"]) in selected and pkg["source"]]
     lines = ["MashedServer dependency notices", ""]
     for pkg in sorted(dependencies, key=lambda pkg: (pkg["name"], pkg["version"])):
-        header = f'{pkg["name"]} {pkg["version"]}'
+        name, version = pkg["name"], pkg["version"]
+        header = f"{name} {version}"
         lines.extend([header, "=" * len(header), pkg.get("license") or "See included license",
-                      pkg.get("repository") or "https://crates.io/crates/" + pkg["name"], ""])
+                      f"Source: https://crates.io/api/v1/crates/{name}/{version}/download", ""])
         directory = Path(pkg["manifest_path"]).parent
         candidates = {path for path in directory.iterdir() if path.is_file() and
                       path.name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))}
         if pkg.get("license_file"):
             candidates.add(directory / pkg["license_file"])
+        if not candidates:
+            raise ValueError(f"License text missing for {header}")
         for path in sorted(candidates, key=lambda path: path.name):
             lines.extend([path.name, path.read_text(encoding="utf-8", errors="replace").strip(), ""])
     return "\n".join(lines).encode("utf-8")
@@ -48,25 +66,25 @@ def package(args):
     files = {
         "MashedServer.exe": args.server / "MashedServer.exe",
         "MashedRooms.exe": args.ui / "MashedRooms.exe",
-        "mflng/netplay-guide.md": REPO / "docs/RELEASE.md",
+        **PROJECT_FILES,
     }
-    for name in NOTICES:
-        files[f"mflng/netplay-notices/{name}.txt"] = REPO / "third_party/LICENSES" / f"{name}.txt"
     for name, expected in RUNTIME.items():
         path = args.runtime / name
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"Runtime build mismatch for {name}")
         files[name] = path
     blobs = {f"common/{name}": path.read_bytes() for name, path in files.items()}
-    blobs["common/mflng/netplay-notices/mashedserver.txt"] = server_notices()
-    for version, build in (("18", args.game), ("19", args.game_group)):
-        entry = f"mfl_race_link_v{version}\0".encode("ascii")
-        for source, target in (("ours.exe", "MFLng.netplay.exe"),
-                               ("mfl_race_link.dll", "mflng/mfl_race_link.dll")):
-            blob = (build / source).read_bytes()
-            if entry not in blob:
-                raise ValueError(f"{build / source} does not use the v{version} race link")
-            blobs[f"v{version}/{target}"] = blob
+    blobs[f"common/{SERVER_NOTICES}"] = server_notices()
+    for source, target in GAME_FILES.items():
+        blob = (args.game_group / source).read_bytes()
+        if b"mfl_race_link_v25\0" not in blob:
+            raise ValueError(f"{args.game_group / source} does not use the four-slot race link")
+        if source == "ours.exe" and any(flag.encode("utf-16le") not in blob
+                                         for flag in ("--in-process", "--flexible --capacity")):
+            raise ValueError("The game build does not start flexible rooms in the existing process")
+        if source == "mfl_race_link.dll" and b"mfl_race_link_room_v25\0" not in blob:
+            raise ValueError("The bridge does not support a reserved native room port")
+        blobs[f"unified/{target}"] = blob
     for name, blob in blobs.items():
         if hashlib.sha1(blob).hexdigest() == STOCK:
             raise ValueError(f"The stock executable appeared in {name}")
@@ -81,6 +99,6 @@ def package(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("game", "game-group", "server", "ui", "runtime", "output"):
+    for name in ("game-group", "server", "ui", "runtime", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     package(parser.parse_args())

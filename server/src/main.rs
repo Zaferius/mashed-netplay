@@ -1,5 +1,6 @@
 //! One room owner or guest bridge per process. stdout is the private
 //! operator channel. Only stderr contains structured, redacted diagnostics.
+mod discovery;
 mod guest;
 mod host;
 mod internet;
@@ -29,7 +30,10 @@ struct Config {
     host: bool,
     pipe: bool,
     native_pipe: bool,
+    in_process: bool,
     network: bool,
+    discover: bool,
+    local_interfaces: bool,
     password: bool,
     capacity: u8,
     drivers: u8,
@@ -43,11 +47,14 @@ struct Config {
     gateway: Option<Ipv4Addr>,
     advertise: Option<SocketAddr>,
     lobby: bool,
+    flexible: bool,
 }
 #[derive(serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Init {
     invite: String,
+    ip: Option<Ipv4Addr>,
+    room_id: String,
     password: String,
     name: String,
     room: String,
@@ -58,6 +65,8 @@ impl Default for Init {
     fn default() -> Self {
         Self {
             invite: String::new(),
+            ip: None,
+            room_id: String::new(),
             password: String::new(),
             name: "Player".into(),
             room: "Private race".into(),
@@ -84,7 +93,7 @@ fn print_invitation(i: &Invite) {
 }
 fn usage() {
     println!(
-        "MashedServer host [--bind 127.0.0.1:35783] [--capacity 2..4] [--drivers 2..4] [--password]\nMashedServer join\nOptions: --game PATH --host-port N --client-port N --network --pipe\nCommands: status, play, stop. Host: invite, reset. Guest: disconnect, reconnect, players, vehicle 0..3, ready, wait, leave.\nInternet host options: --stun IP:port --map auto|pcp|nat-pmp|upnp --gateway IPv4 --advertise IP:port\nHost diagnostics: diagnostics, external-invite\nManaged lobby: --lobby, configure INDEX PICKUPS LENGTH MARKERS VEHICLE, begin, finish\nKeep the invitation private. Only use --network on an approved interface."
+        "MashedServer host [--bind 127.0.0.1:35783] [--capacity 2..4] [--flexible | --drivers 2..4] [--password]\nMashedServer join\nOptions: --game PATH --host-port N --client-port N --network --pipe\nCommands: status, play, stop. Host: invite, reset. Guest: disconnect, reconnect, players, vehicle 0..3, ready, wait, leave.\nInternet host options: --stun IP:port --map auto|pcp|nat-pmp|upnp --gateway IPv4 --advertise IP:port\nHost diagnostics: diagnostics, external-invite\nManaged lobby: --lobby, configure INDEX PICKUPS LENGTH MARKERS VEHICLE, begin, finish\nKeep the invitation private. Only use --network on an approved interface."
     );
 }
 impl Config {
@@ -95,7 +104,10 @@ impl Config {
             host: mode == "host",
             pipe: false,
             native_pipe: false,
+            in_process: false,
             network: false,
+            discover: false,
+            local_interfaces: false,
             password: false,
             bind: "127.0.0.1:35783".parse()?,
             capacity: 4,
@@ -109,6 +121,7 @@ impl Config {
             gateway: None,
             advertise: None,
             lobby: false,
+            flexible: false,
         };
         if mode != "host" && mode != "join" {
             usage();
@@ -119,8 +132,12 @@ impl Config {
             match key.as_str() {
                 "--pipe" => cfg.pipe = true,
                 "--native-pipe" => cfg.native_pipe = true,
+                "--in-process" => cfg.in_process = true,
                 "--network" => cfg.network = true,
+                "--discover" if cfg.host => cfg.discover = true,
+                "--local-interfaces" if cfg.host => cfg.local_interfaces = true,
                 "--lobby" if cfg.host => cfg.lobby = true,
+                "--flexible" if cfg.host => cfg.flexible = true,
                 "--password" if cfg.host => cfg.password = true,
                 "--bind" if cfg.host => cfg.bind = value()?.parse()?,
                 "--capacity" if cfg.host => cfg.capacity = value()?.parse()?,
@@ -141,10 +158,28 @@ impl Config {
             "native pipe requires private input"
         );
         ensure!(
-            cfg.game_wire.is_none_or(|wire| matches!(wire, 18 | 19)),
+            cfg.game_wire.is_none_or(|wire| matches!(wire, 18 | 25)),
             "version"
         );
-        cfg.lobby |= cfg.drivers > 2;
+        ensure!(
+            !cfg.in_process || (cfg.native_pipe && cfg.game.is_none() && if cfg.host {
+                cfg.flexible
+            } else {
+                cfg.game_wire == Some(25)
+            }),
+            "invalid native game configuration"
+        );
+        if cfg.flexible {
+            cfg.drivers = cfg.capacity;
+        }
+        cfg.lobby |= cfg.flexible || cfg.drivers > 2;
+        if cfg.local_interfaces {
+            ensure!(cfg.native_pipe && cfg.lobby && cfg.stun.is_none() && cfg.mapping.is_none()
+                && cfg.gateway.is_none() && cfg.advertise.is_none(), "invalid local room configuration");
+            cfg.bind = "0.0.0.0:0".parse()?;
+            cfg.network = true;
+            cfg.discover = true;
+        }
         ensure!(
             (2..=cfg.capacity).contains(&cfg.drivers)
                 && cfg.host_port != 0
@@ -154,11 +189,13 @@ impl Config {
             "invalid settings"
         );
         ensure!(
-            !cfg.bind.ip().is_unspecified()
+            (cfg.local_interfaces || !cfg.bind.ip().is_unspecified())
                 && !cfg.bind.ip().is_multicast()
                 && (cfg.network || cfg.bind.ip().is_loopback()),
             "invalid bind"
         );
+        ensure!(!cfg.discover || (cfg.flexible || cfg.local_interfaces) && cfg.bind.is_ipv4(),
+            "invalid discovery configuration");
         internet::validate(&cfg)?;
         Ok(cfg)
     }
@@ -173,20 +210,20 @@ impl Config {
 struct Launch<'a> {
     cfg: &'a Config,
     bridge: u16,
-    drivers: u8,
     child: Option<Child>,
+    in_process_running: bool,
 }
 impl<'a> Launch<'a> {
-    fn new(cfg: &'a Config, bridge: u16, drivers: u8) -> Self {
+    fn new(cfg: &'a Config, bridge: u16) -> Self {
         Self {
             cfg,
             bridge,
-            drivers,
             child: None,
+            in_process_running: false,
         }
     }
     fn running(&self) -> bool {
-        self.child.is_some()
+        self.child.is_some() || self.in_process_running
     }
     fn poll(&mut self) {
         if let Some(child) = self.child.as_mut()
@@ -196,8 +233,25 @@ impl<'a> Launch<'a> {
             emit(json!({"event":"game_exited","success":status.success()}));
         }
     }
-    fn start(&mut self, slot: u8, plan: Option<lobby::Match>) -> bool {
-        if let Ok(child) = self.spawn(slot, plan) {
+    fn finish_in_process(&mut self) {
+        self.in_process_running = false;
+    }
+    fn start(&mut self, id: u64, slot: u8, layout: wire::Layout, plan: Option<lobby::Match>) -> bool {
+        if self.cfg.in_process {
+            if self.running() || !layout.flexible || id == 0 {
+                emit(json!({"event":"launch_failed"}));
+                return false;
+            }
+            let (settings, colours, model) = plan.map_or_else(
+                || ("-".into(), "-".into(), 0),
+                |p| (p.environment(layout), p.colour_environment(layout.drivers), p.options.model_group),
+            );
+            self.in_process_running = true;
+            emit(json!({"event":"race_start","id":id,"slot":slot,"drivers":layout.drivers,
+                        "bridge":self.bridge,"settings":settings,"colours":colours,"model":model}));
+            return true;
+        }
+        if let Ok(child) = self.spawn(slot, layout, plan) {
             emit(json!({"event":"game_started","pid":child.id(),"slot":slot}));
             self.child = Some(child);
             true
@@ -206,7 +260,7 @@ impl<'a> Launch<'a> {
             false
         }
     }
-    fn spawn(&self, slot: u8, plan: Option<lobby::Match>) -> Result<Child> {
+    fn spawn(&self, slot: u8, layout: wire::Layout, plan: Option<lobby::Match>) -> Result<Child> {
         ensure!(!self.running(), "already started");
         let file = self.cfg.game.as_ref().context("missing --game")?;
         ensure!(
@@ -234,17 +288,20 @@ impl<'a> Launch<'a> {
             }
         }
         if let Some(plan) = plan {
-            cmd.env("MFL_NETPLAY_ROOM_RACE", plan.environment(self.drivers));
+            cmd.env("MFL_NETPLAY_ROOM_RACE", plan.environment(layout));
+            cmd.env("MFL_NETPLAY_ROOM_COLOURS", plan.colour_environment(layout.drivers));
+            cmd.env("MFL_NETPLAY_ROOM_MODEL", plan.options.model_group.to_string());
         }
         Ok(cmd
             .current_dir(root)
             .env("LOCALAPPDATA", profile)
             .env("MFL_NETPLAY_ROLE", if slot == 1 { "H" } else { "C" })
-            .env("MFL_NETPLAY_DRIVERS", self.drivers.to_string())
+            .env("MFL_NETPLAY_DRIVERS", layout.drivers.to_string())
             .env("MFL_NETPLAY_SLOT", slot.to_string())
+            .env("MFL_NETPLAY_ROOM_START", if layout.flexible { "1" } else { "0" })
             .env(
                 "MFL_NETPLAY_SHARED_KEYBOARD",
-                if self.cfg.network || self.cfg.native_pipe || self.drivers > 2 {
+                if self.cfg.network || self.cfg.native_pipe || layout.group {
                     "0"
                 } else {
                     "1"
@@ -289,6 +346,12 @@ fn configure(cfg: &Config) -> Result<Init> {
     }
     ensure!(!cfg.password || !init.password.is_empty(), "empty password");
     ensure!(
+        init.ip.is_none() || (!cfg.host && cfg.native_pipe && init.invite.is_empty()),
+        "invalid settings"
+    );
+    ensure!(init.room_id.is_empty() || init.ip.is_some() && init.room_id.len() == 22,
+        "invalid settings");
+    ensure!(
         name_ok(&init.name) && name_ok(&init.room) && init.password.len() <= 128,
         "invalid settings"
     );
@@ -298,6 +361,8 @@ async fn run() -> Result<()> {
     let mut cfg = Config::parse()?;
     if cfg.native_pipe {
         native_pipe::enable();
+    }
+    if cfg.native_pipe && !cfg.in_process {
         // Two game windows can use native lobbies on the same machine.
         let local = std::net::UdpSocket::bind("127.0.0.1:0")?
             .local_addr()?
@@ -331,13 +396,23 @@ async fn run() -> Result<()> {
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    if let Err(err) = run().await {
+    let result = if std::env::args().skip(1).eq(["browse", "--native-pipe"]) {
+        native_pipe::enable();
+        discovery::browse().await
+    } else {
+        run().await
+    };
+    if let Err(err) = result {
         let reason = match err.to_string().as_str() {
             "version" => "version",
             "capacity" => "capacity",
             "credentials" => "credentials",
             "resume" => "resume",
+            "busy" => "busy",
             "invalid invitation" => "invalid_invite",
+            "no room at that IP" => "room_not_found",
+            "room changed" => "room_changed",
+            "discovery port unavailable" => "room_port_in_use",
             "network opt-in required" => "network_disabled",
             "invalid bind" => "invalid_bind",
             "invalid settings" => "settings",

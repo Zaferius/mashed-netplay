@@ -41,7 +41,6 @@ namespace MashedRooms
         readonly TextBox game = new TextBox();
         readonly CheckBox network = new CheckBox { Text = "Allow network connections", AutoSize = true };
         readonly CheckBox map = new CheckBox { Text = "Map server port on the router", AutoSize = true };
-        readonly NumericUpDown capacity = new NumericUpDown { Minimum = 2, Maximum = 4, Value = 2 };
         readonly NumericUpDown port = new NumericUpDown { Minimum = 1, Maximum = 65535, Value = 35783 };
         readonly Label state = new Label { Text = "Server stopped", AutoSize = true };
         readonly Label seats = new Label { Text = "0 joined", AutoSize = true };
@@ -59,7 +58,8 @@ namespace MashedRooms
         Process server;
         StreamWriter input;
         readonly bool joining, localOnly;
-        bool listening, stopping, closeAfterStop, gameRunning, suspended;
+        bool listening, stopping, closeAfterStop, gameRunning, suspended, raceArmed;
+        int connectedDrivers;
         int slot;
 
         internal RoomWindow(string gamePath, bool join, bool local)
@@ -116,7 +116,6 @@ namespace MashedRooms
                 AddField(config, "Room name", room);
                 AddField(config, "Host name", owner);
                 AddField(config, "Password (optional)", password);
-                AddField(config, "Room capacity", capacity);
                 AddField(config, "UDP port", port);
                 AddField(config, "Local IP address", bind);
                 AddField(config, null, network);
@@ -162,7 +161,7 @@ namespace MashedRooms
 
             start.Click += delegate { StartServer(); };
             stop.Click += delegate { StopServer(); };
-            launch.Click += delegate { Send("play"); };
+            launch.Click += delegate { Send(joining ? "play" : raceArmed ? "finish" : "begin"); };
             copy.Click += delegate { Send(joining ? "ready" : "invite"); };
             publicInvite.Click += delegate { Send(joining ? "wait" : "external-invite"); };
             reconnect.Click += delegate { Send("reconnect"); };
@@ -223,7 +222,7 @@ namespace MashedRooms
         void SetControls()
         {
             var idle = server == null;
-            foreach (var control in new Control[] { room, owner, password, bind, capacity, port, game, choose, network, invite, paste })
+            foreach (var control in new Control[] { room, owner, password, bind, port, game, choose, network, invite, paste })
                 control.Enabled = idle;
             map.Enabled = idle && network.Checked;
             gateway.Enabled = map.Enabled && map.Checked;
@@ -232,7 +231,9 @@ namespace MashedRooms
             stop.Enabled = !idle && !stopping;
             copy.Enabled = listening && !stopping && !suspended;
             publicInvite.Enabled = copy.Enabled && (joining || network.Checked);
-            launch.Enabled = copy.Enabled && !gameRunning && (!joining || slot == 2);
+            launch.Text = joining ? "Open race" : raceArmed ? "Return to lobby" : "Start race";
+            launch.Enabled = copy.Enabled && !gameRunning &&
+                (joining ? raceArmed : raceArmed || connectedDrivers >= 2);
             suspend.Enabled = joining && copy.Enabled;
             reconnect.Enabled = joining && listening && !stopping && suspended;
             vehicle.Enabled = joining && copy.Enabled && !gameRunning;
@@ -258,7 +259,7 @@ namespace MashedRooms
                     throw new ArgumentException("Select MFLng.netplay.exe in a compatible game directory.");
                 if (!File.Exists(exe))
                     throw new ArgumentException("Place MashedServer.exe next to this program.");
-                var arguments = joining ? "join --pipe --game " + GameArgument(game.Text) +
+                var arguments = joining ? "join --pipe --game-wire 25 --game " + GameArgument(game.Text) +
                                           (network.Checked && !localOnly ? " --network" : "")
                                         : HostArguments();
                 child = new Process {
@@ -320,7 +321,7 @@ namespace MashedRooms
             if (!IPAddress.IsLoopback(ip) && !network.Checked)
                 throw new ArgumentException("Enable network connections to use this address.");
             var endpoint = new IPEndPoint(ip, Decimal.ToInt32(port.Value));
-            var arguments = "host --pipe --bind " + endpoint + " --capacity " + capacity.Value +
+            var arguments = "host --pipe --flexible --bind " + endpoint +
                             " --game " + GameArgument(game.Text);
             if (network.Checked)
             {
@@ -386,7 +387,8 @@ namespace MashedRooms
             child.Dispose();
             server = null;
             input = null;
-            listening = stopping = gameRunning = suspended = false;
+            listening = stopping = gameRunning = suspended = raceArmed = false;
+            connectedDrivers = 0;
             slot = 0;
             players.Items.Clear();
             seats.Text = "0 joined";
@@ -420,6 +422,7 @@ namespace MashedRooms
                 case "listening":
                     listening = true;
                     state.Text = "Listening on " + TextValue(result, "address");
+                    Send("configure 0 1 0 0 1");
                     Send("status");
                     Send("diagnostics");
                     SetControls();
@@ -450,6 +453,15 @@ namespace MashedRooms
                     break;
                 case "status":
                     ShowPlayers(result);
+                    break;
+                case "armed":
+                    raceArmed = true;
+                    Send("play");
+                    SetControls();
+                    break;
+                case "lobby_ready":
+                    raceArmed = false;
+                    SetControls();
                     break;
                 case "diagnostics":
                     var mapping = Object(Value(result, "mapping"));
@@ -503,11 +515,15 @@ namespace MashedRooms
             players.BeginUpdate();
             players.Items.Clear();
             players.Items.Add(new ListViewItem(new[] { "1", TextValue(result, "owner"), "Host", "" }));
+            connectedDrivers = 1;
+            raceArmed = Value(Object(Value(result, "lobby")), "current_match") != null;
             var rows = Value(result, "players") as IEnumerable;
             if (rows != null)
                 foreach (var item in rows)
                 {
                     var row = Object(item);
+                    if (Equals(Value(row, "online"), true))
+                        ++connectedDrivers;
                     players.Items.Add(new ListViewItem(new[] {
                         TextValue(row, "slot"), TextValue(row, "name"),
                         Equals(Value(row, "online"), true) ? "Connected" : "Reserved",
@@ -516,6 +532,7 @@ namespace MashedRooms
                 }
             seats.Text = players.Items.Count + " / " + TextValue(result, "capacity") + " seats occupied";
             players.EndUpdate();
+            SetControls();
         }
 
         void EventLine(string line)

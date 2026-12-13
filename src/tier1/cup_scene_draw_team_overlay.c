@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int mfl_netplay_cup_label(void);
+#endif
 /*0040fe50*/ extern int team_color_rgba();
 /*004220f0*/ extern int vehicle_get_position_158();
 /*00434bb0*/ extern int get_event_type();
@@ -19,7 +23,7 @@
  * Parameters: unused_arg is never read; slot_index indexes g_player_slots, NO_SLOT = nothing to draw.
  * Returns nothing. Draws only when the event type is not 0, 1 or 2 (inferred) and game_mode is 0.
  */
-void __cdecl cup_scene_draw_team_overlay(undefined4 unused_arg,int slot_index)
+void mfl_draw_cup_point_winner(int slot_index)
 {
   int event_type;
   undefined1 team_rgba [4];      /* RGBA colour, RGBA colour, 2 floats: each is read through a pointer as a whole */
@@ -61,4 +65,13 @@ void __cdecl cup_scene_draw_team_overlay(undefined4 unused_arg,int slot_index)
     }
   }
   return;
+}
+
+void __cdecl cup_scene_draw_team_overlay(undefined4 unused_arg,int slot_index)
+{
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  if (!mfl_netplay_cup_label())
+    return;
+#endif
+  mfl_draw_cup_point_winner(slot_index);
 }

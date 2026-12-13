@@ -1,6 +1,10 @@
 // cluster-entries: weapon_flashbang_start_effect
 /* Installed cluster weapon_flashbang_start_effect (tools/cluster_install.py from output/cluster_pilot11/weapon_flashbang_start_effect.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_flashbang(const float *position);
+#endif
 /*00437f50*/ extern int screen_shake_set();
 /*006a5d18*/ extern undefined g_weapon_6a5d18;
 /*006a5d78*/ extern char g_weapon_6a5d78[];
@@ -26,6 +30,9 @@ void weapon_flashbang_start_effect_n(int state)
       *flash_slot = *(undefined4 *)(pickup_obj + 0x30);
       flash_slot[1] = *(undefined4 *)(pickup_obj + 0x34);
       flash_slot[2] = *(undefined4 *)(pickup_obj + 0x38);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      mfl_netplay_flashbang((const float *)flash_slot);
+#endif
       screen_shake_set(10);
       return;
     }

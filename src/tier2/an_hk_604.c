@@ -4,6 +4,9 @@
 extern void mfl_netplay_cup_drawn(int slot);
 extern void mfl_netplay_draw_inventory(void);
 #endif
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int mfl_netplay_cup_winner_slot(int native_slot);
+#endif
 /*004016c0*/ extern int cup_scene_place_object();
 /*004019a0*/ extern int cup_scene_update_object();
 /*00401d90*/ extern int cup_scene_render();
@@ -67,8 +70,11 @@ void race_render_viewport(void)
   race_phase = race_get_phase();
   if (race_phase == 7) {
     race_phase = race_get_last_active_player();
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    race_phase = mfl_netplay_cup_winner_slot(race_phase);
+#endif
     if (race_phase != -1) {
-      camera = race_get_last_active_player();
+      camera = race_phase;
       /* scene_progress = clamp(race_time * 0.5, 0, 1): the cup scene takes two seconds to run (inferred) */
       race_time = (double)race_get_time_seconds();
       if ((double)float_1_0 <= race_time * (double)k_f_0_5) {
@@ -183,6 +189,9 @@ scene_progress_scaled:
   race_phase = race_get_phase();
   if (race_phase != 7) goto present_mirror_frame;
   race_phase = race_get_last_active_player();
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  race_phase = mfl_netplay_cup_winner_slot(race_phase);
+#endif
   if (race_phase == -1) goto present_mirror_frame;
 #if MFL_FIX_PREFS
   if (!mfl_pref(MFL_PREF_WINNER_CAM_ZOOM)) {      /* winner_cam_zoom=0: no cup backdrop / car over the race view; the status text the cup
@@ -193,7 +202,7 @@ scene_progress_scaled:
     goto present_mirror_frame;
   }
 #endif
-  camera = race_get_last_active_player();
+  camera = race_phase;
   race_time = (double)race_get_time_seconds();
   if ((double)float_1_0 <= race_time * (double)k_f_0_5) {
 mirror_scene_progress_scaled:

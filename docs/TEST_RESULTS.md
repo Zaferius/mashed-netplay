@@ -1,5 +1,42 @@
 # Test results
 
+## First release candidate
+
+The **Mashed Netplay 0.1.0 Preview** installer uses the verified wire 25 game and bridge from `a8df1ac`. Fresh evidence is under `release evidence`. The current Windows tests used native game processes and automated inputs on one PC.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Installer contents | 21 allowlisted entries, seven exact upstream DLLs, zero matches to 211 distinct stock file hashes and 110 Rust dependency notices. The embedded ZIP matched the audited ZIP. | `payload-audit.json` |
+| Install and remove | 26 checks passed on disposable copies, including locked files, running games, first-launch settings and earlier v18 and v19 hashed receipts. | `installer-verified.json` |
+| Listed rooms, typed IPv4 and localhost | 13 checks passed, including Hamachi and Radmin manual joins. The native race launched through the list shared 237 frames in the first passing run and 186 in the final fixture at about 15 ms polling. | `room-browser.json`, `room-browser-passed.json` |
+| Hamachi and Radmin race paths | Two separate fixtures joined manually through the selected VPN IPv4 and started a race. Each run passed ten checks on the same PC. Hamachi shared 239 steps and Radmin 238 at about 15 ms polling. | `route-hamachi-passed.json`, `route-radmin-passed.json` |
+| Native room and QUIC admission | 18 native pipe checks, the standalone admission suite and all eight Rust unit tests passed. A fresh room also passed five direct join and leave cycles on each VPN adapter. | `native-pipe.json`, `room-admission.json`, `vpn-admission-repeated.json` |
+| Two and three drivers | Two rounds passed for each player count with matching standings. The runs shared 764 and 4,395 game steps, respectively, at 18 ms polling. | `group-2.json`, `group-3.json` |
+| Four drivers | Two rounds passed in the 185-second retry with 997 shared steps at 18 ms polling, matching standings and result acknowledgements. | `group-4-repeat.json` |
+| Legacy and offline | Direct v18 mortar and impact passed all 23 checks with 772 matching ticks at 7 ms. Offline reached Standard Play standings. | `v18-mortar.json`, `offline.json` |
+| NAT simulations | Loopback PCP, NAT-PMP and automatic discovery tests passed without a router change. | `internet-simulation.json` |
+
+The first installer fixture used a path-only legacy setup and did not account for the settings file created by a fresh game launch. The repeat used the correct hashed receipt fixture and verified the new settings remained after uninstall. The first four-driver two-round fixture matched 949 sampled frames and one scoreboard on all peers, then reached the 135-second cutoff before a second result. These attempts are retained as `installer.json` and `group-4.json`. Early VPN-input sequences timed out during repeated joins. The test diagnosed dropped synthetic keystrokes and an action sent within the menu's post-save delay. The final test queues the IPv4 text through the window, checks the saved address and waits through the delay before connecting. The partial results remain in `route-hamachi.json` and `route-radmin.json`.
+
+Separate-network human play over Hamachi and Radmin, a direct Internet peer and a clean Windows host are still acceptance items. [Candidate hashes and audit](RELEASE_AUDIT.md)
+
+## Current verification checkpoint
+
+Checkpoint 2026-12-13 at gameplay commit `a8df1ac`. The evidence below is from the Windows lab under `scene evidence`. The native runs used one PC. The foreground keyboard fixture sent Windows key events and the race fixtures used automated input drivers.
+
+| Area | Coverage | Report |
+| --- | --- | --- |
+| Room join and native UI | 13 listed-room checks, 237 shared racing ticks at about 15 ms polling, 45 native controls and 6 foreground keyboard checks | `airstrike-listed-room.json`, `airstrike-manual-controls.json`, `airstrike-keyboard-02.json` |
+| Three drivers | 20 checks each for host and guest shooters, 249 and 229 shared ticks at 18 ms polling | `airstrike-3-seat1-final.json`, `airstrike-3-seat2-final.json` |
+| Four drivers | 20 checks each for host and last-guest shooters, 166 and 190 shared ticks at 18 ms polling | `airstrike-4-seat1-final.json`, `airstrike-4-seat4-final.json` |
+| Four drivers | Two rounds passed in the 185-second retry with 997 shared steps at 18 ms polling, matching standings and result acknowledgements. | `group-4-repeat.json` |
+| Legacy and offline | Direct v18 mortar passed 23 checks with 798 matching ticks at 7 ms. Offline reached native standings. | `airstrike-v18-mortar.json`, `airstrike-offline-repeat.json` |
+| Server and installer | 8 Rust unit tests, 18 native pipe checks and 23 installer checks on disposable game copies | `airstrike-native-pipe.json`, `airstrike-installer.json` |
+
+The owner reported successful two-PC LAN play and two-window localhost play on an earlier preview. Wire 25 still needs human tests on separate PCs and connections, broader visual coverage and a clean Windows install. See the [release audit](RELEASE_AUDIT.md) for the installer path and SHA-256.
+
+## Earlier checkpoints and detailed results
+
 | Test | Status | Evidence |
 | --- | --- | --- |
 | Original PC executable identity | Automated pass | Upstream executable check accepted SHA-1 `d52ca4a5995875b6d052707188e2c6d065f41766` |
@@ -252,3 +289,156 @@ The v18 build preceding the icon alignment correction passed 19 managed-room che
 The final v18 passed all 27 direct mortar checks with two game processes, 793 identical common racing steps and a 5 ms sample interval (`lobby-polish-final-v18-mortar/summary.json`). The first offline smoke timed out in the inactive window during countdown. The same binary reached offline Quick Battle standings when retested separately with the existing inactive-window wake option (`lobby-polish-final-v18-offline.json` and `lobby-polish-final-v18-offline-retry.json`).
 
 The refreshed installer SHA-256 is `0eee00a96f1a77ab30207bf789a6980773ba801aeba820a324109f337f30e62c`. Both versions passed all 12 install and removal checks on separate copies (`installer-lobby-verify-v18.json` and `installer-lobby-verify-v19.json`). The package is in `build-baseline/installer-lobby-preview`.
+
+## Four-driver race from the refreshed installer, 2026-12-12
+
+The refreshed setup installed v19 into four separate local game copies. The installed game, bridge and server hashes matched the handoff. One host and three guests joined through MashedServer over IPv4 loopback with synthetic controls. The first run reached the native team colour page and timed out before loading. The checks for native slots, distinct input, host authority, reconnect, snapshot agreement, shared camera, standings, round completion and result acknowledgements failed because no race data was available. The room admitted all four drivers, blocked an early start and shut down cleanly (`live-four-v19-20261212.json`).
+
+After adding the two established test keyboard profiles to each copy, all 13 race checks passed over two rounds on course 30. All four clients matched on 1,950 common sampled game steps with an 18 ms sampling delay and agreed on the round scores of 7–8–4–5 and 6–6–4–5 in seat order. The fourth driver's input became neutral after 281 ms on disconnection and resumed in seat 4. All results were acknowledged, and every lab process exited (`live-four-v19-20261212-configured.json`).
+
+The independent native room pipe test passed 12/12 checks, including four seats, readiness, room reuse, and clean closure (`live-four-v19-20261212-native-room.json`). The stock installation executable retained SHA-1 `d52ca4a5995875b6d052707188e2c6d065f41766`. Human controls and races across separate networks remain unverified by these runs.
+
+
+## Four-driver shadow and particle spot check, 2026-12-12
+
+The installed v19 preview ran on Rouabout with one host and three guests on IPv4 loopback. A read-only lab probe sampled the native render data with an 18 ms polling delay. Both rotating obstacle shadow matrices, their lengths and the obstacle poses matched across all four engines at all 183 comparable racing steps. The shorter repeat matched all 210 comparable steps.
+
+A rocket fired by seat 2 had matching native model poses in every paired sample. Each engine replayed the same burst, populated both native emitters and recorded 31 exhaust events with the same position and shade checksum. At the launch step the repeat observed no ribbon in any engine. All subsequent comparable samples in the repeat showed a ribbon in both engines of every pair.
+
+The first run timed out at 75 s before standings, so the standings, round completion and result acknowledgement checks failed. The 25 s repeat targeted effects during racing. The two reports are `live-four-v19-visual-rouabout-20261212.json` and `live-four-v19-visual-rouabout-20261212-repeat.json`. This spot check covers one course and one weapon. It did not compare framebuffer output or exercise network loss.
+
+
+## Installer recovery after an older preview, 2026-12-12
+
+The user's Program Files folder retained a path-only v19 receipt with two entries after removal through a newer setup. The game SHA-256 was `55467b8702e0cdb9d77e87a8c7eb27f8c785ac4bd07e8389887b0dc63e93cae2` and the bridge SHA-256 was `238fa96eceac3044439d53207f807f818e5c998c11a003313431a4821da2bead`. Both matched the earlier UAC preview's payload. The newer setup had preserved them because their hashes differed from its payload. The retained receipt then blocked installation. The same condition was reproduced on a disposable copy, and removing through the matching earlier setup allowed v19 installation.
+
+New receipts store a SHA-256 and path for each added file. Removal compares the file with its recorded installation hash, with the existing payload comparison retained for legacy path-only entries. Modified files retain their original records. The result message lists retained files and states when removal remains incomplete.
+
+The updated setup passed 16/16 checks for each version, including legacy records, cross-build removal, collision refusal and modified-file retention. The tests used installer fixtures containing the supported stock executable and required directory structure. Reports are `installer-recovery-v18-20261212.json`, `installer-recovery-v19-20261212.json` and `installer-recovery-retained-repro-20261212.json`.
+
+After the user approved Windows elevation, the matching legacy setup removed the two registered files from the live installation. The updated setup then installed v19. The game and bridge matched the verified lobby preview, and all 253 preexisting files outside the registered remainder retained their SHA-256. The three previous patch records were backed up before removal. The elevated helper recorded successful verification in the local `installer-recovery-20261212/repair-result.json`. The setup SHA-256 is `da8a1ea0dd8d05af5569407eb5bc28b90761958ac19b3ad92b2da335d503f577`, and its embedded game payload is byte-identical to the preceding lobby preview.
+
+
+## Native online menu controls, 2026-12-12
+
+Two native game windows per variant exercised the mouse hit areas, typed driver and room names, Save and Cancel, IPv4, five race options, authentication, vehicle choice, ready state, reconnect, race launch, return to lobby, and room close and reopen. Both variants passed 29 checks. The v19 guest used a 960×540 window, and a third authenticated seat used the room server fixture. Separate keyboard-navigation tests covered the v19 host and a password-protected guest in a four-seat room. Reports are `online-controls-v18-final.json`, `online-controls-v19-final.json`, `online-menu-keyboard-v19.json`, and `online-menu-keyboard-v19-guest.json`.
+
+The first tests were blocked by Windows denying clipboard access at the locked desktop. The final menu tests verified that Copy Invitation obtained a valid code from the server, showed a retry message when clipboard access failed, and allowed continued editing after a failed paste. The test entered the invitation with Windows character messages to finish the join. A successful clipboard copy and paste still needs a run with the desktop unlocked. The initial close-and-reopen run exposed a brief interval in which the Online page was visible while the old room state was still present. Clearing the session on the final server reply resolved it on both versions.
+
+Room admission passed 30/30 checks. The native room pipe passed 12/12. Two v18 engines completed a bridged race with 20/20 checks and 986 identical common ticks at a 10 ms sampling delay. Three v19 engines completed the group fixture with 13/13 checks and 531 identical common steps at an 18 ms delay. Both used scripted controls on loopback and recovered the disconnected member's seat. Offline v18 Quick Battle reached standings. Reports are `online-controls-room-v4-20261212.json`, `online-controls-native-pipe-20261212.json`, `online-menu-final-v18-race.json`, `online-menu-final-v19-race.json`, and `online-menu-final-offline.json`.
+
+The updated setup passed 16/16 installer checks per variant, including removal with a different payload using recorded hashes. Reports are `online-menu-final-installer-v18.json` and `online-menu-final-installer-v19.json`. The setup SHA-256 is `9a6ab0be7891af89cbd609ada6e653df7ff6d7e2b7308dfe93471a4134155a39`.
+
+
+## Multiplayer menu entry, 2026-12-12
+
+The main menu routes its single Multiplayer row to a page with Online Multiplayer and Local Multiplayer. Both v18 and v19 passed 31 menu checks with two game windows per variant. The checks used actual mouse messages to open the two choices, followed Local to the original game modes, returned to Multiplayer with the native back input, and continued through the online room flow. The v19 keyboard check also verified the single main menu entry and exercised opening and closing a four-seat room. The first v18 run clicked before the stock return animation updated its button bounds. The repeat waited for the main menu animation to finish and passed. Reports are `multiplayer-hub-v18-ui-01.json`, `multiplayer-hub-v18-ui-02.json`, `multiplayer-hub-v19-ui-01.json`, and `multiplayer-hub-v19-keyboard.json`.
+
+Local Standard Play reached standings with two scripted drivers in both versions. Online room admission passed 30/30. The two-driver v18 bridged race passed 20/20 with 1,098 identical shared ticks at 10 ms. The three-driver v19 race passed 13/13 with 586 identical shared steps at an 18 ms sampling delay. Both used automated input and reconnected a driver to the same seat on loopback. Reports are `multiplayer-hub-local-v18.json`, `multiplayer-hub-local-v19.json`, `multiplayer-hub-admission.json`, `multiplayer-hub-v18-bridged.json`, and `multiplayer-hub-v19-bridged.json`.
+
+The setup passed 16/16 installation and removal checks for each version. Its SHA-256 is `4ce992561613951c00b6e1b0a3621e23aed1d1544bbfbbd8b6d9d97e32173184`. Reports are `multiplayer-hub-installer-v18.json` and `multiplayer-hub-installer-v19.json`.
+
+## Native menu rendering and desktop input, 2026-12-12
+
+Custom menu labels now read the game's length-prefixed text format. The Multiplayer chooser uses the stock menu renderer. The custom pages preserve the Windows cursor during navigation and accept mouse clicks on Back, Save, and Cancel. Two v19 game windows exercised the real Windows mouse and keyboard, typed names, copied and pasted a private invitation, opened a race and returned to the room. See `menu-render-v19-physical-final.json` and the associated screenshots. A later foreground automation attempt was interrupted by a window covering the test game.
+
+The v18 menu repeat passed with live clipboard access. Its first Windows automation attempt reached Online Multiplayer and timed out while opening Host Room. The v18 bridged fixture passed 20/20 with 985 common ticks at 10 ms, and the offline v18 race reached standings. Room admission passed 30/30. The three-driver v19 bridged fixture passed 13/13 with 457 common steps at 18 ms and returned a disconnected driver to the same seat. Installation and removal passed 16/16 for both variants. The setup SHA-256 is `be609429d3576b35537b77f3d1aea3042bda877bf763ad38a83bc2638c30454d`. Evidence files use the `menu-render-` prefix.
+
+
+## Visual race options and driver colours, 2026-12-12
+
+The room now uses the installed game's track photographs, car illustrations and pickup icons. The v18 and v19 menu runs each passed 37 checks with two real game windows and automated Windows input. They verified forward and reverse track navigation, the same race options on the guest, two distinct colour picks, refusal of an occupied colour, the same colour after reconnect and launch into two race windows. The captured v19 room shows neutral Open slot cards. The first visual inspection surfaced car labels above the track photographs. The final screens show the stock track captions from the independent track table. See `lobby-visual-v18-ui-final.json`, `lobby-visual-v19-ui-final.json` and the v19 screenshots of the room, Race Options and colour grid.
+
+Four v19 processes ran a full round with a car model chosen independently of the track, and all four loaded the selected colours. The fixture passed 19/19 checks and compared 521 identical common steps sampled at 18 ms. The fourth driver recovered the same seat after a 266 ms neutral-input transition. A managed v18 room loaded the two chosen colours and independent model on both peers over consecutive courses 30 and 2. It passed 19/19 room and race checks with 283 and 48 common ticks at 25 ms. The separate v18 bridge fixture passed 20/20 with 800 common ticks at 10 ms and same-seat reconnect. Offline v18 Standard Play reached standings. All tests used one computer and automated controls. See `lobby-visual-v19-four.json`, `lobby-visual-v18-two-courses/summary.json`, `lobby-visual-v18-bridged.json` and `lobby-visual-offline.json`.
+
+Room admission and the native pipe passed 30/30 and 17/17. Installation and removal passed 16/16 per variant. The setup SHA-256 is `d4464f984f647e42a4ed73e8e532d642c3753decbc770036bd2dde6b380f3f3d`. See `lobby-visual-admission-final.json`, `lobby-visual-native-pipe-final.json`, `lobby-visual-installer-final-v18.json` and `lobby-visual-installer-final-v19.json`.
+
+
+The first two-round v18 mortar run ended round one before the shell's impact. The second two-round run passed the flight, smoke, launch sound, packet recovery, impact and host damage checks. It timed out before the next starting grid, leaving the grid cleanup and round completion checks unverified in that run. Both runs used 5 ms sampling and kept all compared frames identical. The focused single-round mortar run passed 27/27 checks with 849 identical common ticks at 5 ms. The launch, flight, smoke, impact and recovery after skipped packets were observed on the final v18 executable. See `lobby-visual-v18-mortar.json`, `lobby-visual-v18-mortar-retry.json` and `lobby-visual-v18-mortar-single.json`.
+
+
+## Flexible rooms and unified installer, 2026-12-12
+
+The final native menu run passed 39 checks using two disposable game copies with one local input device configured in each. A mouse click on Start Race in the host lobby took both players directly onto the track with the guest unready. The test also covered colour choice, reconnect, post-race return, and room close and reopen. Earlier candidates stalled at the title, at native course selection, or before the first setup datagram reached the guest. The final build reuses the native Standard Play menu sequence, makes the selected room course available in that sequence, and repeats the validated setup packet until the race advances. See `flexible-native-ui-08.json` and the earlier `flexible-native-ui-*` reports.
+
+The two, three and four driver fixtures passed 21/21, 20/20 and 21/21 checks with 648, 567 and 627 identical shared steps at 18 ms. The two-driver run used room seats 1 and 3 to verify remapping of an empty seat. The same invitation then admitted another player and armed a three-driver race. All three configurations preserved the selected colours and model, blocked late admission during a race, and recovered a disconnected player to their original room seat. The tests ran on one Windows computer with automated controls. See `flexible-auto-engine-2-08.json`, `flexible-auto-engine-3-08.json` and `flexible-auto-engine-4-08.json`.
+
+The final server passed six Rust unit tests, 30 room admission checks and 17 legacy native-pipe checks. The single-build installer passed 18 checks, including removal of both older hash-recorded installations. Its SHA-256 is `3cafdbee50e6c727613890a5e6797bbba26cbbdf5631c7eda11f9dfbac80bbee`. See `flexible-room-admission-final.json`, `flexible-legacy-pipe-final.json` and `flexible-installer-08.json`.
+
+The v18 compatibility bridge passed 20/20 checks with 987 identical shared ticks at 10 ms and recovered the same guest seat. The unified game reached standings in offline Standard Play. See `flexible-legacy-v18-bridged-08.json` and `flexible-offline-local-08.json`.
+
+## Guest race presentation
+
+The guest now updates the native score panel using the host's live points and restores the course lights before drawing each car. The unified frame carries wheel spin, steering, and the two native ground-light factors. The guest updates the native particle tank with its race camera. The unified game and bridge use wire 21. The direct v18 layout remains unchanged.
+
+Four independent Windows game processes completed the flexible-room race with 22/22 checks and 1,651 matching shared race steps sampled at 18 ms. The fourth driver recovered the same seat after a 281 ms neutral-input transition. The previous flexible build was refused before admission. The room admission suite passed 30/30 checks and the native room pipe passed 17/17. See `appearance-four-complete.json`, `appearance-room-ipv4.json`, and `appearance-native-pipe.json`.
+
+The separate v18 direct mortar run passed 25/25 checks at 5 ms with 796 matching host steps, including mortar smoke, native impact layers and recovery after deliberate packet loss. The unified build reached offline Standard Play standings. The final installer passed 18/18 install and removal checks, including removal of legacy receipts and preservation of preexisting files. See `appearance-v18-direct-mortar.json`, `appearance-offline-local.json`, and `appearance-installer-final.json`. The installer SHA-256 is `fe847e20721c297cb5bb1f503d91002a3a22d4bcafe5d0f60624f4388ab7210f`.
+
+The first four-process lab had the new bridge in the wrong directory and failed to start netplay. A repeat cleared that fixture error. The rocket-injected course 2 run showed smoke, ribbon and explosion emitters on both sides but did not reach standings. The first extended visual probe sampled only the four-wheel body layout while the fixture used the three-wheel layout. Its screen capture also grabbed the desktop instead of the game client. An installer check ran out of disk space on C: and passed in a disposable directory on D:. Failed evidence is preserved in `appearance-four-01.json` through `appearance-four-04.json` and `appearance-installer-02.json`.
+
+The separate visual pass matched the native HUD and vehicle lighting and shadow state in 214�269 shared observations per guest. Matching animated wheel transforms were observed in 197�250 samples per guest, including the three-wheel layout. The rotating course shadow matched in 205 common observations. The rocket model matched in all 41�58 common observations per guest. The native exhaust and explosion emitters appeared on each peer, with one ribbon sample per guest before its initial draw. See `appearance-four-visual-final.json`, `appearance-host.png`, and `appearance-guest.png`.
+
+All race tests used scripted controls and loopback on one PC. Other weapon effects and separate-machine rendering remain outside this pass.
+
+## Ready and in-window race start
+
+The room requires at least one connected guest and every connected guest must be Ready. It reserves each game's loopback socket before the room helper starts. A frozen roster and race plan reach the existing game windows through their private pipes. The game transitions directly into the Standard Play loader and keeps the normal setup acknowledgement in the countdown. If startup is cancelled or if it exceeds 30 seconds, the lobby releases the match and resets readiness.
+
+The first direct-load attempt exposed an access violation in RenderWare while the game sought a Lua script in an original track archive. The PIZ filesystem opened archives for read with a Windows sharing mask of zero. Two games in one directory could not read the same archive during course loading. The archive now permits concurrent readers. The next attempt reached the native controller confirmation loop. The in-game room now passes that loop after loading and proceeds to the synchronized countdown. Earlier failures are preserved in `in-process-same-copy-01.json` through `in-process-same-copy-04.json`, including `in-process-same-copy-03-crash.txt`.
+
+The final same-installation test passed 39 checks using two native windows and the **Join Local Host** menu route. It verified the blocked unready start, cancellation back to the room, and both original processes passing the countdown and receiving racing snapshots on the second start. An earlier four-driver harness exhausted the lobby request budget while configuring the guests. The paced repeat reached standings with 586 identical shared steps at 18 ms. The separate direct v18 mortar run matched 797 steps at 7 ms, and offline Standard Play reached standings. Room admission passed 30 checks and the native pipe passed 17 checks. See `in-process-same-copy-05.json`, `in-process-same-copy-final.json`, `in-process-bridged-four.json`, `in-process-bridged-four-repeat.json`, `in-process-v18-direct-mortar.json`, `in-process-offline-final.json`, `in-process-admission.json`, and `in-process-native-pipe.json`.
+
+The final local setup passed all 18 installer checks on disposable copies. Its SHA-256 is `4d37db86f450f90a1a07acdeec5c92c1078e97293ef3db7bc2ada06a07137ab1`. See `in-process-installer-final.json`.
+
+## Guest race and standings rendering
+
+The preview builds with fixed-step rendering disabled. Moving the guest pose update into the world pass at `0x004A2240` makes it run before the viewport begins. The guest interpolates a short buffer of host poses and advances standings presentation time without reversing it. The native cup scene schedules the Point Winner label at `0x004019A0` using the simulation tick. The passive guest now receives that event from the host and uses the original label drawing function. The distance warning uses icon slot zero in the billboard pass at `0x00416330`. The host sends the resulting icon state and the guest executes that pass. Tyre smoke uses the particle template emitted by `0x0049FA40`. Explosive track barrels use the course object array at `0x006AF658` with the atomic at offset `0x8C`. The guest also copies poses from the registered physics object table.
+
+The first two-driver scene fixture used a gapped room seat and the helper refused its setup packets. The repeat used contiguous seats and reached standings. Its warning check failed because neither test driver pulled far enough ahead. The final fixture brakes one driver long enough to trigger the native distance warning. At an 18 ms polling interval it recorded 194 matching host snapshots, 499 interpolated guest draws, 239 tyre smoke events on the guest, and 36 guest updates of moving track objects. The guest showed the warning icon, matched the triggered barrel and replayed the Point Winner label. The camera zoom and standings time checks passed. See `scene evidence/race-visuals-final.json` and `guest-point-winner.png` in the same lab.
+
+The same-directory **Join Local Host** flow passed 45 checks including guest camera rendering after starting another race. Direct v18 mortar matched 816 shared steps at 7 ms. Offline Standard Play reached standings. The setup passed all 18 installer checks and preserved the fixture's original files. Its SHA-256 is `5ec1f8726c9ab5316f366b88ff29b0591d0fff8f06b5cec49522ee64dc70608f`. These checks used scripted drivers on one PC. Manual driving on separate computers and visual coverage of every track remain open.
+
+The first four-driver run stayed in racing at the 50-second cutoff and reported one differing read of the in-place frame buffer. The repeat required two stable reads before comparing a snapshot. It reached standings and matched 340 shared snapshots at an 18 ms polling interval. The firearm effects passed on all three guests, and the room helper rejected zero datagrams. See four-driver-final.json and four-driver-repeat.json in the scene lab.
+
+## Wreck fire in host and guest windows
+
+The native cdecl wreck routine at `0x00424E50` starts a puff and stamps the surface when its probe hits. It also calls `fx_ring_add_point` at `0x00498F40` for the original car part and the moving debris. The original car lookup uses the debris owner ID at `*(debris_set + 0xFC) + 0x204` and parts `0x50..0x59` or `0x5A..0x63`. Each ring entry holds a position pointer at `+0x70`. The host ships the surface transform independently of the attached car part IDs and sizes. The guest attaches the native flames to its local car part matrices. The visual entry of `fx_ring_update` at `0x00499320` keeps the animated particles and skips contact trigger registration. The two new effect records use room game wire 24.
+
+Early fixture runs found that replicating the surface event alone left the hood flame dark. The first scene run disconnected the guest at the same tick as the damage. The next repeat disconnected earlier and confirmed the surface effect on both windows, while the hood remained dark until the attached part event was added. The first attachment run used a stale bridge DLL in the runtime subdirectory and received neither event. The passing repeat put the matching DLL in `mflng` in both copies.
+
+The final two-driver fixture ran on one PC with automated inputs, two separate game copies and loopback room ports. At 18 ms it matched 145 shared snapshots and passed 26 checks. Both games started two surface effects, with the same last world position, and six car part flame placements. The captures show the orange flames on the blue pickup in both windows at guest ticks 252 and 310. See `scene evidence/wreck-fire-verified-matched.json`, `wreck-fire-verified-252.png` and `wreck-fire-verified-310.png` in the scene lab. The native lobby passed 45 controls, the room pipe passed 18 checks, and offline Standard Play reached standings. The direct v18 mortar fixture passed 23 checks with 844 matching shared ticks at 7 ms.
+
+The local setup passed 18 installer checks, including removal of both legacy hashed receipts and preservation of the original files. Its SHA-256 is `41ff99f6b1b91c1371c4d0cdbbd79f022188d3102d8ebe01e4970d973e9f12a1`. See `wreck-fire-installer-verified.json` in the scene lab.
+
+## Local and Hamachi room browser
+
+The native Online Multiplayer page polls a local MashedServer browser subprocess. It expires unseen entries after three seconds and keeps the three manual actions below the list. The Windows Hamachi shortcut uses the active adapter's IPv4. Network hosts respond only to discovery on their selected local subnet. The packet uses a probe nonce and contains a public certificate and a LAN-only admission marker independent from the private invitation token. The existing room password is required when configured.
+
+Two native game processes on one Windows PC used its active Hamachi adapter. The UI found the waiting room, removed it after closing while the guest stayed on the list, rejected the wrong password, accepted the correct one and joined an open room with one click. The open room reached racing with 197 shared ticks at an approximately 15 ms polling interval. See `scene evidence/lan-browser-menu-final.json` and `lan-browser-final.png` in the scene lab. A separate directed broadcast probe on the Hamachi adapter received the reply, verified the independent admission marker and got no reply from loopback. See `lan-browser-broadcast-probe.json`. Two separately routed Hamachi members still need a playtest.
+
+The manual lobby path passed 45 checks and the native pipe passed 18. Offline Standard Play reached standings. Direct v18 mortar passed 23 checks with 796 matching shared ticks at 7 ms. Installer verification passed 18 checks, including both legacy receipts and original file preservation. See the `lan-browser-*.json` evidence in the scene lab. The setup SHA-256 is `146c497500b85bcd52cf52b6e83cd5b9219b8479fdc75d473bff0e168714b14d`.
+
+## Uninstall preflight and network adapter selection
+
+Uninstall in Program Files failed while two instances of the registered game executable were running. Both windows closed normally. Windows cancelled the elevated launch before removal, so the registered installation stayed in place. The preflight in the new setup checks executable paths and delete access for all matching receipt entries before removing files. A running game or sharing lock shows Retry and preserves the recorded patch files. The fixture also verified successful removal after release, legacy receipts and original file preservation. All 23 installer checks passed in `network-adapter-installer-01.json`.
+
+The native Host Room form now cycles active IPv4 adapters using their Windows names. Manual IPv4 entry is still available. Radmin VPN and Hamachi each passed the two-window discovery, password, expiry and race-start tests on one PC. The runs shared 236 and 238 racing ticks, respectively, at about 15 ms polling. See `network-adapter-radmin-menu.json` and `network-adapter-hamachi-menu.json` in the scene lab. A separate-computer VPN run remains pending. The native pipe passed 18 checks. Menu and offline launches that overlapped the secure administrator desktop timed out. The repeats passed 45 manual controls and reached offline standings. The direct v18 mortar repeat passed 23 checks with 715 matching ticks at 7 ms.
+
+## Create a local room and join by IPv4
+
+The Host Room form has only the driver name, room name, optional password and Create Room. On the native Online Multiplayer screen, the guest can select a listed room, use Join Local Host, or enter the host IPv4 in Join Room. The native host scans active local interfaces when the room starts. The discovery listener answers targeted UDP requests on port 35784 and returns the QUIC endpoint. QUIC admission checks the local receiving address and the remote subnet. Multiple replies for one room coalesce into a single list entry.
+
+Two native game processes on one PC opened one room, joined it by the Ethernet, Hamachi and Radmin VPN addresses, and joined by its list entry and by the loopback shortcut. The fixture checked a missing or stale address, room expiry and password handling. It matched 240 racing ticks at about 15 ms polling. See `direct-ip-native-browser-01.json`. The first two full controls fixtures timed out opening the injected cancel confirmation after verifying host pause. The diagnostic repeat passed all 44 controls, including cancelling to the room and starting another race. See `direct-ip-menu-probe-02.json` and the Host Room and Join Room captures in `direct-ip-menu-probe-screens`.
+
+The direct v18 mortar fixture passed 23 checks with 849 matching ticks at 7 ms. Offline Standard Play reached standings, the room pipe passed 18 checks and all eight server unit tests passed. The installer passed 23 checks, including lock handling, legacy receipts and original file preservation. The installer SHA-256 is `7443939f80c92ac76ba151f9bdf74e5f9a1ceb0e8ce5faab7f089592eab40552`. Evidence is in the scene lab under `direct-ip-*.json`. A two-computer VPN playtest remains pending.
+
+## Online keyboard, room list and airstrikes
+
+The first keyboard check showed that a single Enter now opened the driver field but Down still depended on the game's legacy input mapping. The final window routes Up and Down into native menu selection and Enter into field activation while suppressing the paired WM_CHAR. The foreground Windows keyboard fixture checked the driver name, room name, password and guest IPv4. A held Enter left the room name in edit mode. See `airstrike-keyboard-02.json` and `airstrike-room-list.png` in the scene lab. The browser panel ends at y=434 in the 640 by 480 logical viewport, with room rows, pager, actions and Back inside it.
+
+The airstrike tests use the original car elimination and HUD code. The native cursor at `0x00658538` uses records of size `0x6C` and state at `+0x34`. The original missile table begins at `0x006582C0`, tracks an atomic at `+0x40` and flight at `+0x44`. The guest replays cursor lock, missile matrices, smoke and audio from the host; only the host advances the target and applies explosive effects. Online Race Options default to Airstrike markers on. The new group wire is 25. It adds two aim axes without changing the size of the guest control datagram and adds a bounded host presentation datagram.
+
+The first three-driver fixture synchronized the displayed lock but the scripted fire used the wrong zero-based slot. The corrected fixture moves the aim vertically through normal input, places the scripted crosshair over a valid car using the native camera rays, then uses the normal fire edge and lock logic. The final three-driver host and guest shots passed 20 checks each with 249 and 229 matching host steps at 18 ms. The final four-driver host and last-guest shots passed 20 checks each with 166 and 190 matching host steps. Every peer showed cursor movement, lock and missile flight in all four trials. The host registered one native impact per trial and the guests registered none. See the four `airstrike-*-final.json` reports. These are automated local peers on one PC.
+
+The direct v18 mortar fixture passed 23 checks with 798 matching steps at 7 ms. The first offline fixture stalled in an inactive countdown while the other game windows ran. The background-wake repeat reached native standings. The native menu passed 45 controls. The room-list test verified one-click joining for an open room and a three-field form for a locked room. Neither required IPv4 entry. Joining through the list reached racing with 237 shared ticks at approximately 15 ms. See `airstrike-listed-room.json`. The native pipe passed 18 checks and the installer passed 23. See `airstrike-v18-mortar.json`, `airstrike-offline-repeat.json`, `airstrike-native-pipe.json` and `airstrike-installer.json`. The installer SHA-256 is `7a7582471aba0e1ce1e2c35a683399f80a64c5322abe4cae50ea765c8d10a8a4`.

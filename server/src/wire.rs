@@ -1,4 +1,4 @@
-//! The game still decodes its own v18 frame. Reject unexpected directions,
+//! The game decodes its own race frame. Reject unexpected directions,
 //! bad lengths and unsafe guest input before it can reach the local socket.
 use quinn::Connection;
 use std::time::{Duration, Instant};
@@ -42,19 +42,40 @@ impl Bucket {
     }
 }
 
-pub const MAX_MESSAGE: usize = 1848;
+pub const MAX_MESSAGE: usize = 1960;
 
-pub fn setup_size(drivers: u8) -> usize {
-    if drivers == 2 { 28 } else { 32 }
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    pub drivers: u8,
+    pub group: bool,
+    pub flexible: bool,
 }
 
-pub fn has_seat(packet: &[u8], drivers: u8, seat: u8) -> bool {
-    drivers == 2 || packet.last() == Some(&seat)
+impl Layout {
+    pub fn new(drivers: u8, flexible: bool) -> Self {
+        Self { drivers, group: flexible || drivers > 2, flexible }
+    }
+
+    pub fn slots(self) -> usize {
+        if self.group { 4 } else { 2 }
+    }
+
+    pub fn setup_size(self) -> usize {
+        24 + self.slots() * 2
+    }
+
+    pub fn has_seat(self, packet: &[u8], seat: u8) -> bool {
+        !self.group || packet.last() == Some(&seat)
+    }
+
+    fn max_message(self) -> usize {
+        if self.group { MAX_MESSAGE } else { 1440 }
+    }
 }
 
-pub fn valid(b: &[u8], host: bool, drivers: u8) -> bool {
-    let group = drivers > 2;
-    let max = if group { MAX_MESSAGE } else { 1440 };
+pub fn valid(b: &[u8], host: bool, layout: Layout) -> bool {
+    let Layout { drivers, group, .. } = layout;
+    let max = layout.max_message();
     if !(16..=max).contains(&b.len()) || word(b, 4) == 0 {
         return false;
     }
@@ -68,7 +89,7 @@ pub fn valid(b: &[u8], host: bool, drivers: u8) -> bool {
     let tagged = group && !host;
     let tag_ok = !tagged || (2..=drivers).contains(b.last().unwrap());
     if magic == setup_magic {
-        if b.len() != setup_size(drivers) + usize::from(tagged)
+        if b.len() != layout.setup_size() + usize::from(tagged)
             || b[16..18] != [drivers, 0]
             || b[18] >= 45
             || b[19] >= 40
@@ -80,7 +101,7 @@ pub fn valid(b: &[u8], host: bool, drivers: u8) -> bool {
         {
             return false;
         }
-        let slots = if group { 4 } else { 2 };
+        let slots = layout.slots();
         let mut colours = 0;
         for i in 0..slots {
             let vehicle = b[24 + i];
@@ -102,14 +123,18 @@ pub fn valid(b: &[u8], host: bool, drivers: u8) -> bool {
         return magic == if group { b"MFCJ" } else { b"MFCI" }
             && b.len() == 32 + usize::from(tagged)
             && tag_ok
-            && word(b, 16) <= 510
+            && if group {
+                b[16] <= 254 && b[17] <= 254 && u16::from_be_bytes([b[18], b[19]]) <= 510
+            } else {
+                word(b, 16) <= 510
+            }
             && b[22] <= 7
             && b[23] <= 1
             && (b[23] == 0 || word(b, 24) > 0)
             && word(b, 28) > 0;
     }
     if magic == if group { b"MFSJ" } else { b"MFSI" } {
-        let frame = if group { 844 } else { 540 };
+        let frame = if group { 956 } else { 540 };
         if b.len() < frame
             || word(b, frame - 4) > 25
             || !matches!(word(b, 24), 5..=7 | 9 | 11)
@@ -133,6 +158,13 @@ pub fn valid(b: &[u8], host: bool, drivers: u8) -> bool {
     let bank = key >> 16;
     let mask = key & 65535;
     let stride = match magic {
+        b"MFWV" if group && bank < u32::from(drivers) && mask <= 25 => {
+            return b.len() == 100 + 20 * mask as usize
+                && word(b, 32) <= 2
+                && (mask != 0 || word(b, 32) != 0);
+        }
+        b"MFAS" if group => return key == 15 && b.len() == 288,
+        b"MFWJ" if group && (bank < 28 || (bank == 28 && mask <= 255)) => 56,
         b"MFXI" => return (1..=16).contains(&key) && b.len() == 32 + 80 * key as usize,
         b"MFOI" if bank < 4 => 56,
         b"MFMI" if bank < 2 => 68,
@@ -165,21 +197,13 @@ struct Part {
     data: Vec<u8>,
     index: u8,
 }
+#[derive(Default)]
 pub struct Decoder {
-    drivers: u8,
     parts: [Option<Part>; 16],
     offset: Option<i32>,
 }
 impl Decoder {
-    pub fn new(drivers: u8) -> Self {
-        Self {
-            drivers,
-            parts: Default::default(),
-            offset: None,
-        }
-    }
-
-    pub fn decode(&mut self, packet: &[u8], host: bool) -> Option<Vec<u8>> {
+    pub fn decode(&mut self, packet: &[u8], host: bool, layout: Layout) -> Option<Vec<u8>> {
         if packet.len() < 9 || packet[0] != 1 {
             return None;
         }
@@ -187,7 +211,7 @@ impl Decoder {
         let index = packet[1];
         let id = word(packet, 4);
         let start = index as usize * CHUNK;
-        if !(16..=if self.drivers > 2 { MAX_MESSAGE } else { 1440 }).contains(&len)
+        if !(16..=layout.max_message()).contains(&len)
             || start >= len
             || packet.len() != 8 + (len - start).min(CHUNK)
         {
@@ -217,7 +241,7 @@ impl Decoder {
                 return None;
             }
         };
-        if !valid(&b, host, self.drivers) {
+        if !valid(&b, host, layout) {
             return None;
         }
         // The DLL checks Windows uptime. Translate using the lowest observed
@@ -246,19 +270,19 @@ mod tests {
         b[..4].copy_from_slice(b"MFCI");
         b[7] = 1;
         b[31] = 1;
-        assert!(valid(&b, false, 2));
-        assert!(!valid(&b, true, 2));
+        assert!(valid(&b, false, Layout::new(2, false)));
+        assert!(!valid(&b, true, Layout::new(2, false)));
         for i in 0..32 {
-            assert!(!valid(&b[..i], false, 2));
+            assert!(!valid(&b[..i], false, Layout::new(2, false)));
         }
         b[22] = 8;
-        assert!(!valid(&b, false, 2));
+        assert!(!valid(&b, false, Layout::new(2, false)));
         b[22] = 0;
         b[18] = 2;
-        assert!(!valid(&b, false, 2));
-        let mut d = Decoder::new(2);
+        assert!(!valid(&b, false, Layout::new(2, false)));
+        let mut d = Decoder::default();
         for n in 0..=1500 {
-            assert!(d.decode(&vec![255; n], true).is_none());
+            assert!(d.decode(&vec![255; n], true, Layout::new(2, false)).is_none());
         }
     }
     #[test]
@@ -274,9 +298,9 @@ mod tests {
             x.extend(data);
             x
         };
-        let mut d = Decoder::new(2);
-        assert!(d.decode(&piece(1, &b[1000..]), true).is_none());
-        let out = d.decode(&piece(0, &b[..1000]), true).unwrap();
+        let mut d = Decoder::default();
+        assert!(d.decode(&piece(1, &b[1000..]), true, Layout::new(2, false)).is_none());
+        let out = d.decode(&piece(0, &b[..1000]), true, Layout::new(2, false)).unwrap();
         assert_eq!(out[16..], b[16..]);
     }
     #[test]
@@ -286,14 +310,45 @@ mod tests {
         data[7] = 1;
         data[31] = 1;
         data[32] = 3;
-        assert!(valid(&data, false, 3));
-        assert!(has_seat(&data, 3, 3));
-        assert!(!has_seat(&data, 3, 2));
-        assert!(!valid(&data, false, 2));
-        assert!(!valid(&data, true, 3));
+        assert!(valid(&data, false, Layout::new(3, false)));
+        assert!(Layout::new(3, false).has_seat(&data, 3));
+        assert!(!Layout::new(3, false).has_seat(&data, 2));
+        assert!(!valid(&data, false, Layout::new(2, false)));
+        assert!(!valid(&data, true, Layout::new(3, false)));
+        data[32] = 2;
+        assert!(valid(&data, false, Layout::new(2, true)));
         data[32] = 4;
-        assert!(!valid(&data, false, 3));
-        assert!(valid(&data, false, 4));
+        assert!(!valid(&data, false, Layout::new(3, false)));
+        assert!(valid(&data, false, Layout::new(4, false)));
+    }
+
+    #[test]
+    fn scene_pages_are_host_only_and_bounded() {
+        let group = Layout::new(4, true);
+        let legacy = Layout::new(2, false);
+        let mut weapons = vec![0; 120];
+        weapons[..4].copy_from_slice(b"MFWV");
+        weapons[7] = 1;
+        weapons[19] = 1;
+        weapons[29] = 3;
+        weapons[31] = 1;
+        assert!(valid(&weapons, true, group));
+        assert!(!valid(&weapons, true, Layout::new(3, true)));
+        assert!(!valid(&weapons, false, group));
+        assert!(!valid(&weapons, true, legacy));
+        weapons[31] = 2;
+        assert!(!valid(&weapons, true, group));
+
+        let mut objects = vec![0; 88];
+        objects[..4].copy_from_slice(b"MFWJ");
+        objects[7] = 1;
+        objects[19] = 1;
+        objects[29] = 28;
+        objects[31] = 128;
+        assert!(valid(&objects, true, group));
+        objects[30] = 1;
+        objects[31] = 0;
+        assert!(!valid(&objects, true, group));
     }
 
     #[test]

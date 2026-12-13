@@ -3,6 +3,10 @@
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
 #include "mfl_online_menu.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int mfl_room_setup_active(void);
+extern int mfl_room_primary_controller(void);
+#endif
 #if MFL_FIX_DEVELOPER_NETPLAY
 extern int mfl_netplay_offer_rematch(void);
 #endif
@@ -244,6 +248,51 @@ extern void menu_team_choice_step(void);
 static int career_flag_clear_r(int p0, int p1);
 extern void career_flag_clear(void);
 #if MFL_FIX_DEVELOPER_NETPLAY
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void online_start_standard_play(void)
+{
+  int i, controller = mfl_room_primary_controller();
+  race_setup_use_5();
+  menu_options_defaults_reset();
+  g_menu_event_column = g_event_type = EVENT_MULTIPLAYER_6;
+  g_menu_career_race_active = 0;
+  g_menu_multiplayer_kind = 0;
+  g_team_mode = 0;
+  game_mode = GAME_MODE_STANDARD;
+  g_menu_game_mode_choice = 0;
+  g_menu_bot_skill_a = 0;
+  g_menu_event_course_index = 0;
+  g_career_row = 0;
+  race_set_setup_index(0);
+  for (i = 0; i < 4; ++i) {
+    race_setup_set_slot_type(i, i < 2);
+    g_player_slots[i].controller = i < 2 ? (controller + i) % 4 : -1;
+    g_player_slots[i].state = i < 2 ? 1 : -1;
+    g_player_slots[i].team = i;
+    car_set_field_8(i, 1);
+  }
+  ui_input_mode_menu();
+  menu_page_enter(MENU_PAGE_PAUSE, 2);
+  race_set_phase(RACE_PHASE_SETUP);
+  g_menu_start_race_requested = 1;
+  g_menu_screen_id = 1;
+  g_menu_69d290 = 0;
+}
+#endif
+
+static void online_refresh_landing(struct MenuRecord *menu)
+{
+  char *items = mfl_online_page(MFL_PAGE_ONLINE);
+  if (menu->item_list != items) {
+    int i;
+    menu->item_list = items;
+    menu->entry_count = mfl_online_rows(MFL_PAGE_ONLINE);
+    menu->selected = 0;
+    for (i = 0; i < menu->entry_count; ++i)
+      menu->entry_enabled[i] = 1;
+  }
+}
+
 static void online_room_return(void)
 {
   int index = g_menu_current;
@@ -253,6 +302,8 @@ static void online_room_return(void)
     g_menu_records[index] = g_menu_records[g_menu_current];
     g_menu_current = index;
   }
+  if (index > 1 && g_menu_records[index - 1].page_id == MFL_PAGE_ONLINE)
+    online_refresh_landing(&g_menu_records[index - 1]);
   menu_page_enter(MENU_PAGE_PAUSE, 1);
 }
 #endif
@@ -272,11 +323,76 @@ void menu_update(void)
 
   v = menu_get_69cfc4();
 #if MFL_FIX_DEVELOPER_NETPLAY
-  if (mfl_online_pump())
-    return;
-  if (mfl_online_take_room_closed() && g_menu_records[g_menu_current].page_id == MFL_PAGE_ONLINE_ROOM) {
-    online_room_return();
-    return;
+  {
+    struct MenuRecord *menu = &g_menu_records[g_menu_current];
+    int page = menu->page_id;
+    unsigned int pointer = mfl_online_take_pointer();
+    if (mfl_online_pump())
+      return;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    mfl_online_discovery_frame(page, pointer);
+    if (g_frontend_state == 3 && !g_message_state && !g_menu_fade_alpha) {
+      if (mfl_online_take_race_start()) {
+        online_start_standard_play();
+        return;
+      }
+      if (mfl_online_returning()) {
+        if (!mfl_online_connected() || page == MFL_PAGE_ONLINE_ROOM) {
+          mfl_online_returned();
+        } else if (page == MENU_PAGE_MAIN) {
+          g_menu_records[g_menu_current].selected = 1;
+          menu_page_enter(MFL_PAGE_MULTIPLAYER_HUB, 0);
+          return;
+        } else if (page == MFL_PAGE_MULTIPLAYER_HUB) {
+          menu_page_enter(MFL_PAGE_ONLINE, 0);
+          return;
+        } else if (page == MFL_PAGE_ONLINE) {
+          menu_page_enter(MFL_PAGE_ONLINE_ROOM, 0);
+          mfl_online_returned();
+          return;
+        }
+      }
+    }
+#endif
+    if (mfl_online_take_room_closed() &&
+        (page == MFL_PAGE_ONLINE_ROOM || page == MFL_PAGE_ONLINE_OPTIONS || page == MFL_PAGE_ONLINE_COLOUR)) {
+      online_room_return();
+      return;
+    }
+    if (page == MFL_PAGE_ONLINE)
+      online_refresh_landing(menu);
+    if (page == MFL_PAGE_ONLINE_SETUP && mfl_online_connected()) {
+      menu_page_enter(MFL_PAGE_ONLINE_ROOM, 0);
+      return;
+    }
+    if (pointer == MFL_ONLINE_POINTER_MULTIPLAYER && g_frontend_state == 3 &&
+        mfl_online_main_menu(menu->item_list)) {
+      menu->selected = 1;
+      menu_page_enter(MFL_PAGE_MULTIPLAYER_HUB, 0);
+      return;
+    }
+    if (pointer && g_frontend_state == 3 &&
+        (mfl_online_page(page) || (page == MENU_PAGE_MULTIPLAYER &&
+          g_menu_current > 1 && g_menu_records[g_menu_current - 1].page_id == MFL_PAGE_MULTIPLAYER_HUB))) {
+      if (pointer == MFL_ONLINE_POINTER_BACK) {
+        mfl_online_back(page);
+        if (page == MFL_PAGE_ONLINE_ROOM)
+          online_room_return();
+        else
+          menu_page_enter(MENU_PAGE_PAUSE, 1);
+      } else if (pointer == MFL_ONLINE_KEY_UP || pointer == MFL_ONLINE_KEY_DOWN) {
+        menu_selection_step(pointer == MFL_ONLINE_KEY_UP ? -1 : 1);
+      } else if (pointer <= (unsigned int)menu->entry_count) {
+        int next;
+        menu->selected = (int)pointer - 1;
+        next = mfl_online_action(page, menu_current_item_offset());
+        if (next == MFL_ONLINE_BACK_ACTION)
+          online_room_return();
+        else if (next > 0)
+          menu_page_enter(next, 0);
+      }
+      return;
+    }
   }
 #endif
   if (v != g_menu_gamma_applied) {
@@ -537,7 +653,11 @@ LAB_00447824:
                   active_slots = career_event_has_entry();
                   slot_type = g_career_row;
                   team_mode = g_event_type;
-                  if (g_game_state.progress[active_slots + g_career_row * 0x12] == 0) {
+                  if (g_game_state.progress[active_slots + g_career_row * 0x12] == 0
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+                      && !mfl_room_setup_active()
+#endif
+                      ) {
                     g_menu_select_flash = 0.0;
                   }
                   else {
@@ -1700,6 +1820,13 @@ LAB_00448214:
       if (((back_enabled) && (team_mode = menu_back_pressed_any(), team_mode != 0)) &&
          (g_menu_select_pressed == 0)) {
         team_mode = g_menu_records[g_menu_current].page_id;
+#if MFL_FIX_DEVELOPER_NETPLAY
+        if (team_mode == MFL_PAGE_ONLINE_ROOM) {
+          online_room_return();
+          return;
+        }
+        mfl_online_back(team_mode);
+#endif
         g_menu_select_flash = 1.0;
         g_message_69d6ac = 1;
         if (team_mode == MENU_PAGE_BONUS_FEATURES) {

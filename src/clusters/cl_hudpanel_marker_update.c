@@ -1,6 +1,10 @@
 // cluster-entries: hudpanel_marker_update
 /* Installed cluster hudpanel_marker_update (tools/cluster_install.py from output/cluster_pilot_uc3/hudpanel_marker_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern unsigned int g_mfl_airstrike_impacts;
+#endif
 /* DECLS-BEGIN */
 /*004f6240*/ extern struct RwSphere * RpAtomicGetWorldBoundingSphere(struct RpAtomic *p0);
 /*004d1640*/ extern struct RwFrame * RwFrameRotate(struct RwFrame *p0, struct RwV3d *p1, RwReal p2, enum RwOpCombineType p3);
@@ -191,6 +195,9 @@ void hudpanel_marker_update_n(int *m)
     trail_set_param(m[0x13], 2, 1);
     return;
   case 2:
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    ++g_mfl_airstrike_impacts;
+#endif
     obj = *(int *)(m[0x10] + 4);
     expl.x = *(float *)(obj + 0x40);
     expl.y = *(float *)(obj + 0x44) - k_f_0_5;

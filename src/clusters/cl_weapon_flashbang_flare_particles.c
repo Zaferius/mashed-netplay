@@ -1,6 +1,7 @@
 // cluster-entries: weapon_flashbang_flare_particles weapon_flashbang_update
 /* Installed cluster weapon_flashbang_flare_particles (tools/cluster_install.py from output/cluster_pilot3/weapon_flashbang_flare_particles.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 /* DECLS-BEGIN */
 /*00486b50*/ extern undefined particles_add();
 /*00486c40*/ extern undefined particles_flush();
@@ -77,6 +78,32 @@ void weapon_flashbang_update(void)
 }
 
 /* weapon_flashbang_state_step_r: C -> original weapon_flashbang_state_step (registers eax) */
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+void mfl_start_flashbang_visual(const float *position)
+{
+    int i;
+    for (i = 0; i < 4; ++i) {
+        FlashbangFlare *flare = &g_weapon_6a5d18[i];
+        int axis;
+        if (flare->state)
+            continue;
+        for (axis = 0; axis < 3; ++axis)
+            flare->pos[axis] = position[axis];
+        flare->age = flare->fade = 0;
+        flare->state = 1;
+        return;
+    }
+}
+
+void mfl_present_flashbang_visuals(void)
+{
+    int i;
+    for (i = 0; i < 4; ++i)
+        weapon_flashbang_flare_particles_n(&g_weapon_6a5d18[i]);
+    particles_flush(g_weapon_8bf000);
+}
+#endif
+
 __declspec(naked) undefined weapon_flashbang_state_step_r(undefined4 p0)
 {
     __asm {

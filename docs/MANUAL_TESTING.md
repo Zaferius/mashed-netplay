@@ -20,7 +20,7 @@ For every attempt record build hashes, controls, machine count, network, course,
 - Compare turns, jumps, contact, eliminations, respawns and camera framing at opposite edges. Inspect the winning camera and transition back to the grid.
 - Check pickup, inventory, activation, visible effect, sound, score, disappearance and next-grid state for each game item. Track mortar, machine gun, depth charge, missile, mine, flamethrower, shotgun, flare, oil, chaos and air strike using the IDs in `src/mfl_consts.h`. Include dropped drums and any additional level-specific items. Mark unavailable items untested.
 - For LAN, use separate computers and independent controls. Bind the host to its approved local address using `room-host.cmd --network --bind <LAN-IP>:35783`. Use `room-join.cmd --network` on the other PC. Keep game sockets local. Check loss, reconnect, repeated races and shutdown. Do not change firewall rules without explicit permission.
-- For three and four people, use v19 on every computer and select the matching driver count on the host. Verify distinct seats, refusal of an extra participant, release and reuse. Repeat the race with independent controls and a mid-race disconnect for each guest seat.
+- Use the current setup on every computer and test two, three and four drivers in the same room. Verify distinct seats, refusal of an extra participant, release and reuse. Repeat the race with independent controls and a mid-race disconnect for each guest seat.
 - For Internet verification use different access networks with informed host approval. Test direct IPv6 and IPv4 separately. Record the advertised endpoint type, router mapping and external handshake independently. Confirm an actual race, reconnection, results and mapping removal. A same-LAN or hairpin connection cannot certify this. Document blocked inbound UDP, double NAT and suspected CGNAT without promising a direct route.
 
 ## Managed lobby and a different course
@@ -31,13 +31,29 @@ After a race, close both game windows and enter `finish` in the host console. Ke
 
 ## Native online entry
 
-Install the same variant in each compatible game copy, then start MFLng.netplay.exe. Use v18 for two drivers or v19 for three or four. Keep the original game folder and test copies separate when running both roles on one PC.
+Install the current setup in each compatible game copy, then start MFLng.netplay.exe. Use a disposable game folder for testing. Two windows can run from the same patched copy on one PC. Use separate copies for scripted group fixtures.
 
-1. In the first game, choose **Online Multiplayer → Host Room → Create Room**. Keep the address at `127.0.0.1` for testing on one PC. Verify the room name, host card, open seat cards and driver count. Choose **Copy Invitation**.
-2. In another game copy, choose **Online Multiplayer → Join Local Host**. Open the invitation field, paste the invitation with Ctrl+V, press Enter, enter the password if one was set and choose **Connect**. Check that the same name, colour icon, vehicle and readiness appear in both windows. With a real LAN peer, the owner binds to the approved LAN address and the guest uses **Join Room**.
-3. On the guest, change **Vehicle** and choose **Set Ready**. Check the card on the host. The room assigns red, blue, green and gold by seat order. Vehicle selection and readiness appear separately.
+The Multiplayer choice uses the original menu layout. The pointer is visible there and on the online pages in borderless mode. Use Up and Down to highlight a field and press Enter once to edit it. You can also click it. Typing replaces the existing value on the first key. Press Enter or click Save to keep the edit. Press Escape or click Cancel to discard it. Hold Enter during the first press and confirm the field stays open. Outside a field, Escape or a right click goes back in the online menus. Join Room and Join Local Host stay on the connection form until the server admits the guest. Current Room appears when you return to Online Multiplayer with an active room.
+
+1. In the first game, choose **Multiplayer → Online Multiplayer → Host Room → Create Room**. Verify the room name, host card and driver count. Empty cards should display only **Open slot**.
+2. Open another game window and choose **Join Local Host**. Enter the password if one was set and choose **Connect**. Check that the same names, colour icons and readiness appear in both windows. To test manual entry, choose **Join Room** and enter the host's IPv4 address from the shared LAN or VPN. Enter `127.0.0.1` for the manual test on one PC.
+3. Open **Race Options** on the host and **View Race Options** on the guest. On the host, use the arrows to change the track, weapon set and car model. Confirm that the preview pictures, weapon icons and selected values agree in both windows. Click your own seat or **Choose Colour**, pick an available icon and check that both rooms show the choice. Try to pick the same colour on the second machine. On the guest, change **Handicap** and choose **Set Ready**.
 4. On the guest, choose **Disconnect** and confirm that the host sees the seat as away. Choose **Reconnect** promptly and check the same seat and colour. Then choose **Leave Room** to release the seat and return to Online Multiplayer.
 5. On the host, choose **Close Room**. Check the return to Online Multiplayer and verify that another room can be created from the same window. Close the second room too.
-6. For a race, have all guest drivers ready up. Choose **Start Race** on the host and **Launch Race** in each guest lobby. Enter the native Standard Play setup from each new race window. Keep the lobby windows open. After closing the race windows, choose **Return to Lobby** on the host. Verify new readiness and another start in the same room.
+6. With two or more connected drivers, click **Start Race** before a guest is ready and verify that the lobby keeps waiting. Have every guest select **Set Ready**, then start the race. Confirm that the existing windows enter the selected race and pass the countdown. Check **Waiting for players...** when the host is still loading or waiting on a peer. Try Escape during loading and verify that the same room returns with readiness cleared.
+7. During a race, have the host pause and resume. Check that guests see **The host paused the race.** while paused. Choose **Cancel Race** on the host and verify that everyone returns to the room. Start another race and verify the camera, HUD, **Point Winner** and **Current Standings** again.
+8. In a fresh race, exit the host game and check that the guests see the host connection loss and return to the main menu.
+
+For discovery, start with both computers on the same IPv4 LAN or VPN. On the host, open **Host Room** and create the room. Leave the guest on Online Multiplayer and verify that the room, occupancy and access type appear within a few seconds. Select an open room to join immediately. For a locked room, check that the connection form has no IPv4 field, an invalid password is rejected and the right password works. Close the host room while the guest watches the list and check that the row expires. Repeat from independently connected PCs on Hamachi or Radmin VPN. Also test manual IPv4 on the shared VPN to cover the case where broadcasts do not reach the guest. The native list uses local UDP discovery on port 35784. The room connection still uses its own QUIC port.
 
 For three or four separate computers, see [the group setup](GROUP_RACING.md). Walk through each driver's controller, reconnect, results and colour during the race. Record the track, rules and input hardware.
+
+
+## Three- and four-driver airstrikes
+
+1. Create an online room. Check that **Airstrike markers** are enabled in **Race Options**. Start with three drivers and everyone ready.
+2. Eliminate the host while two drivers remain active. Use the physical steering and fire controls to move the crosshair, lock a car and fire. Check the crosshair, lock, missile, smoke, sound and explosion in all windows. Verify that damage and standings agree.
+3. Repeat as a guest. Run a four-driver match and repeat with the host and the last guest. Record which driver fired, the input device, track and connection type.
+4. With a fresh race, compare distance warnings, wheel smoke, moving explosive barrels, wreck flames, weapon animations and effects on the host and guests. Record the exact weapon or effect and whether the mismatch happens on the first race or a rematch.
+
+[Automated airstrike results](TEST_RESULTS.md#online-keyboard-room-list-and-airstrikes)

@@ -45,7 +45,7 @@ def check(exe, result):
         thread.start()
         write(host, json.dumps(init))
         checks["managed_four_driver_room"] = read("listening ") == "listening 4"
-        write(host, "configure 8 1 0 0 1")
+        write(host, "configure 8 1 0 0 1 2")
         read("configured")
         write(host, "invite")
         code = read("invite MFL1.").split(" ", 1)[1]
@@ -55,7 +55,7 @@ def check(exe, result):
         guests = []
         for slot in range(2, 5):
             guest = stack.enter_context(Process(exe, "join",
-                {"name": f"Driver {slot}", "password": "Private phrase", "invite": code}, "--game-wire", "19"))
+                {"name": f"Driver {slot}", "password": "Private phrase", "invite": code}, "--game-wire", "25"))
             checks[f"seat_{slot}"] = guest.read("joined")["slot"] == slot
             guests.append(guest)
             guest.command(f"vehicle {slot - 1}", "status")
@@ -68,7 +68,13 @@ def check(exe, result):
         checks["match_configured"] = read("armed ") == "armed 1"
         write(host, "status")
         checks["room_status"] = read("room ") == "room 4 4 1 0 Private race"
-        rows = [read("player ") for _ in range(4)]
+        checks["race_presentation_starts_clear"] = read("race_state ") == "race_state 1 0"
+        checks["host_race_options_on_pipe"] = read("options ") == "options 8 1 0 0 1 2"
+        checks["host_colour_on_pipe"] = read("colour 1 ") == "colour 1 0"
+        rows = [read("player 1 ")]
+        for slot in range(2, 5):
+            rows.append(read(f"player {slot} "))
+            checks[f"guest_colour_{slot}_on_pipe"] = read(f"colour {slot} ") == f"colour {slot} {slot - 1}"
         checks["names_ready_and_vehicle"] = rows[0] == "player 1 1 1 1 Local owner" and all(
             row == f"player {i} 1 1 {i - 1} Driver {i}" for i, row in enumerate(rows[1:], 2)
         )
@@ -77,9 +83,15 @@ def check(exe, result):
         read("lobby_ready")
         write(host, "status")
         checks["kept_room_after_finish"] = read("room ") == "room 4 4 0 0 Private race"
+        checks["race_presentation_cleared_after_finish"] = read("race_state ") == "race_state 0 0"
+        read("options ")
+        read("colour 1 ")
         read("player 1 ")
-        checks["ready_reset"] = all(read(f"player {i} ").startswith(f"player {i} 1 0 ")
-                                   for i in range(2, 5))
+        reset = []
+        for slot in range(2, 5):
+            reset.append(read(f"player {slot} ").startswith(f"player {slot} 1 0 "))
+            read(f"colour {slot} ")
+        checks["ready_reset"] = all(reset)
         read("end_room")
         for guest in guests:
             guest.command("leave", "left")

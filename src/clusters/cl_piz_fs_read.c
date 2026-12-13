@@ -145,11 +145,9 @@ static int open_file(char *path)
     g_piz_7d1f78 = crt_fopen_body(path, "rb");
     return (int)g_piz_7d1f78;
   }
-  g_piz_7d1f78 = CreateFileA(path, 0x80000000, 0, 0, 3, 0x60000000, 0);
-  if (GetLastError() == 0 && g_piz_7d1f78 != (void *)-1) {
-    return 1;
-  }
-  return 0;
+  /* Several game windows can read the same installed archive concurrently. */
+  g_piz_7d1f78 = CreateFileA(path, 0x80000000, 1 /* FILE_SHARE_READ */, 0, 3, 0x60000000, 0);
+  return g_piz_7d1f78 != (void *)-1;
 }
 
 static int align_down(int value, int alignment)

@@ -1,4 +1,4 @@
-use crate::lobby::Lobby;
+use crate::{lobby::Lobby, wire::Layout};
 use anyhow::{Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use quinn::{ClientConfig, Connection, Endpoint, ServerConfig, TransportConfig};
@@ -15,6 +15,7 @@ use subtle::ConstantTimeEq;
 use tokio::time::timeout;
 
 pub const PROTOCOL: u8 = 1;
+pub const LAN_TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const DNS: &str = "room.mashed.invalid";
 pub const WAIT: Duration = Duration::from_secs(6);
 pub fn random<const N: usize>() -> String {
@@ -35,6 +36,10 @@ fn two_drivers() -> u8 {
     2
 }
 
+fn fixed_room(flexible: &bool) -> bool {
+    !flexible
+}
+
 fn legacy_drivers(drivers: &u8) -> bool {
     *drivers == 2
 }
@@ -49,11 +54,13 @@ pub struct Invite {
     pub locked: bool,
     #[serde(default = "two_drivers", skip_serializing_if = "legacy_drivers")]
     pub drivers: u8,
+    #[serde(default, skip_serializing_if = "fixed_room")]
+    pub flexible: bool,
     cert: String,
 }
 impl Invite {
     pub fn wire(&self) -> u8 {
-        if self.drivers == 2 { 18 } else { 19 }
+        if self.flexible || self.drivers > 2 { 25 } else { 18 }
     }
 
     pub fn code(&self) -> String {
@@ -94,7 +101,7 @@ fn transport() -> Arc<TransportConfig> {
         .datagram_send_buffer_size(64 * 1024);
     Arc::new(cfg)
 }
-pub fn create(socket: UdpSocket, locked: bool, drivers: u8) -> Result<(Endpoint, Invite)> {
+pub fn create(socket: UdpSocket, locked: bool, drivers: u8, flexible: bool) -> Result<(Endpoint, Invite)> {
     let keys = rcgen::generate_simple_self_signed(vec![DNS.to_owned()])?;
     let cert = CertificateDer::from(keys.cert);
     let key = PrivatePkcs8KeyDer::from(keys.signing_key.serialize_der());
@@ -114,6 +121,7 @@ pub fn create(socket: UdpSocket, locked: bool, drivers: u8) -> Result<(Endpoint,
         token: random::<32>(),
         locked,
         drivers,
+        flexible,
         cert: B64.encode(cert),
     };
     Ok((ep, invite))
@@ -201,17 +209,20 @@ pub struct Seat {
     pub until: Instant,
     pub ready: bool,
     pub vehicle: u8,
+    pub colour: u8,
 }
 pub struct Room {
     pub lobby: Option<Lobby>,
     pub invite: Invite,
     pub password: String,
+    pub discovery: Vec<crate::discovery::Scope>,
     pub owner: String,
     pub title: String,
     pub seats: Vec<Option<Seat>>,
     pub game_epoch: Option<u32>,
     pub setup: Option<Vec<u8>>,
     pub active: bool,
+    pub presentation: u8,
     pub sent: u64,
     pub received: u64,
     pub bad: u64,
@@ -231,16 +242,63 @@ impl Room {
     }
     pub fn status(&self) -> Value {
         let list:Vec<_>=self.seats.iter().enumerate().filter_map(|(i,seat)|seat.as_ref().map(|s|
-   json!({"slot":i+2,"name":s.name,"online":s.connection.is_some(),"ready":s.ready,"vehicle":s.vehicle}))).collect();
-        json!({"event":"status","lobby":self.lobby,"owner":self.owner,"room":self.title,"capacity":self.seats.len()+1,"drivers":self.invite.drivers,"players":list,
-  "active":self.active,"forwarded_host":self.sent,"forwarded_guest":self.received,"invalid":self.bad,"rate_limited":self.limited,"refused":self.rejected})
+   json!({"slot":i+2,"name":s.name,"online":s.connection.is_some(),"ready":s.ready,"vehicle":s.vehicle,"colour":s.colour}))).collect();
+        json!({"event":"status","lobby":self.lobby,"owner":self.owner,"room":self.title,"capacity":self.seats.len()+1,"drivers":self.invite.drivers,"flexible":self.invite.flexible,"players":list,
+  "active":self.active,"presentation":self.presentation,"forwarded_host":self.sent,"forwarded_guest":self.received,"invalid":self.bad,"rate_limited":self.limited,"refused":self.rejected})
     }
+    pub fn colour_taken(&self, slot: u8, colour: u8) -> bool {
+        (slot != 1 && self.lobby.as_ref().map_or(0, |lobby| lobby.host_colour) == colour)
+            || self.seats.iter().enumerate().any(|(i, seat)| {
+                i + 2 != slot as usize && seat.as_ref().is_some_and(|s| s.colour == colour)
+            })
+    }
+
+    pub fn change_colour(&mut self, slot: u8, colour: u8) -> Result<(), &'static str> {
+        self.sweep();
+        let lobby = self.lobby.as_ref().ok_or("lobby_disabled")?;
+        if lobby.current_match.is_some() {
+            return Err("match_armed");
+        }
+        if colour >= 6 {
+            return Err("invalid_colour");
+        }
+        if self.colour_taken(slot, colour) {
+            return Err("colour_taken");
+        }
+        if slot == 1 {
+            self.lobby.as_mut().unwrap().host_colour = colour;
+        } else {
+            let seat = self.seats[slot as usize - 2].as_mut().ok_or("seat_missing")?;
+            seat.colour = colour;
+        }
+        Ok(())
+    }
+
+    pub fn race_layout(&self) -> Option<Layout> {
+        if self.invite.flexible {
+            self.lobby.as_ref()?.current_match.map(|race| Layout::new(race.drivers(), true))
+        } else {
+            Some(Layout::new(self.invite.drivers, false))
+        }
+    }
+
+    pub fn race_slot(&self, room_slot: u8) -> Option<u8> {
+        if self.invite.flexible {
+            self.lobby.as_ref()?.current_match?.race_slot(room_slot)
+        } else {
+            (room_slot <= self.invite.drivers).then_some(room_slot)
+        }
+    }
+
     pub fn admit(&mut self, h: Hello, c: &Connection) -> Answer {
         self.sweep();
         if h.version != PROTOCOL || h.wire != self.invite.wire() {
             return Answer::error("version");
         }
-        if !(equal(&h.token, &self.invite.token)
+        let local = c.local_ip();
+        let peer = c.remote_address().ip();
+        let lan_peer = self.discovery.iter().any(|scope| scope.allows(local, peer));
+        if !((equal(&h.token, &self.invite.token) | (lan_peer & equal(&h.token, LAN_TOKEN)))
             & equal(&h.room, &self.invite.room)
             & equal(&h.password, &self.password))
         {
@@ -258,6 +316,9 @@ impl Room {
             };
             i
         } else {
+            if self.invite.flexible && self.lobby.as_ref().is_some_and(|l| l.current_match.is_some()) {
+                return Answer::error("busy");
+            }
             let Some(i) = self.seats.iter().enumerate().position(|(i, s)| {
                 s.is_none()
                     && !(i + 1 < self.invite.drivers as usize
@@ -278,6 +339,11 @@ impl Room {
             .map(|x| x.key.clone())
             .unwrap_or_else(random::<32>);
         let vehicle = old.as_ref().map_or(0, |x| x.vehicle);
+        let colour = old.as_ref().map(|s| s.colour).unwrap_or_else(|| {
+            ((index as u8 + 1)..6).chain(0..=index as u8)
+                .find(|&colour| !self.colour_taken(slot, colour))
+                .expect("at most four of six colours can be reserved")
+        });
         if let Some(prev) = old.and_then(|x| x.connection) {
             prev.close(3u8.into(), b"reconnected")
         }
@@ -288,6 +354,7 @@ impl Room {
             until: Instant::now(),
             ready: false,
             vehicle,
+            colour,
         });
         Answer {
             status: "ok".into(),

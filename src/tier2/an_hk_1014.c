@@ -1,4 +1,10 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "race_link.h"
+extern void mfl_netplay_wreck_fire(const float *origin, float smoke_scale, const RwMatrix *surface, float fire_scale);
+extern void mfl_netplay_wreck_parts(int car, int first_part, const float *scales, const float *origin);
+#endif
 /*00422280*/ extern int vehicle_part_frame();
 /*00422320*/ extern int vehicle_get_matrix_local();
 /*00422350*/ extern char *vehicle_part_ltm();
@@ -44,6 +50,10 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
   float fbits2;
   float fbits3;
   float fbits4;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  float attached_flames[MFL_WRECK_PARTS] = {0};
+  int first_part;
+#endif
   RwV3d *out;
   byte *done_byte;
   undefined4 rw_world;
@@ -136,6 +146,9 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
   frame.smoke_pos_z = side_offset * frame.car_up_z + frame.car_pos_z;
   rand_val = (double)rp_random_float_range(0x3f4ccccd,0x3f800000);
   fx_emitter_spawn_b_default(&frame.smoke_pos_x,&frame.spin_axis_x,0x41f00000,(fbits1 = (float)rand_val, *(int *)&fbits1));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  fbits2 = 0;
+#endif
   frame.probe_start_x = frame.spin_axis_x * k_f_0_125 + frame.smoke_pos_x;
   frame.probe_start_y = frame.spin_axis_y * k_f_0_125 + frame.smoke_pos_y;
   hit_buf_ptr = &frame.hit_normal_x;
@@ -161,6 +174,10 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
     rand_val = (double)rp_random_float_range(0x3ecccccd,0x3f19999a);
     fx_spawn_from_matrix_2(&frame.decal_matrix,(fbits2 = (float)rand_val, *(int *)&fbits2));
   }
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  mfl_netplay_wreck_fire(&frame.smoke_pos_x, fbits1, &frame.decal_matrix, fbits2);
+  first_part = *(int *)(debris_set + 0xf8) == 0 ? MFL_WRECK_FRONT_PART : MFL_WRECK_REAR_PART;
+#endif
   /* part 2: for each of the 10 detachable pieces: move its frame to the car part, throw it away from the car/camera with a random spin, mark it done */
   frame.piece_index = 0;
   piece = (float *)(debris_set + 8);
@@ -170,6 +187,10 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
       part_id = (-(uint)(*(int *)(debris_set + 0xf8) != 0) & 10) + 0x50 + frame.piece_index;
       tmp_i = vehicle_part_frame(*(undefined4 *)(owner_tmp + 0x204),part_id);
       if (tmp_i == 0) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        mfl_netplay_wreck_parts(*(int *)(frame.owner_saved + 0x204), first_part,
+                              attached_flames, &frame.smoke_pos_x);
+#endif
         return;
       }
       m = (RwMatrix *)vehicle_part_ltm(*(undefined4 *)(owner_tmp + 0x204),part_id);
@@ -243,6 +264,9 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
         fx_ring_add_point(&m->pos,(fbits4 = (float)rand_val, *(int *)&fbits4));
         owner_tmp = owner_tmp + -1;
       } while (owner_tmp != 0);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      attached_flames[frame.piece_index] = fbits4;
+#endif
       done_byte = (byte *)((frame.piece_index >> 3) + 0xf0 + debris_set);
       *done_byte = *done_byte | '\x01' << ((byte)frame.piece_index & 7);
       piece[3] = 0.0;
@@ -251,6 +275,10 @@ void vehicle_smoke_emitters_spawn(char *debris_set)
     frame.piece_index = frame.piece_index + 1;
     piece = piece + 6;
   } while (frame.piece_index < DEBRIS_PIECE_COUNT);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  mfl_netplay_wreck_parts(*(int *)(frame.owner_saved + 0x204), first_part,
+                        attached_flames, &frame.smoke_pos_x);
+#endif
   *(undefined4 *)(debris_set + 0xf4) = 1;
   return;
 }

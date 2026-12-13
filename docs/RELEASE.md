@@ -1,16 +1,28 @@
-# Mashed Netplay patch preview
+# Mashed Netplay 0.1.0 Preview release preparation
 
-This preview includes v18 for two drivers and v19 for three or four drivers. Everyone in a race needs the same version. Both versions use the same MashedServer.exe.
+This preview installs one game build for private rooms with two to four drivers. All players need the current setup. A room can start when at least two people are connected and each connected guest selects **Set Ready**.
 
-GitHub Releases provides a source archive. Use the build steps below to produce a Windows installer for your own game copy.
+The first Windows release candidate uses game wire 25. GitHub Releases contains the earlier source preview. The current installer, hashes and contents are in the [candidate audit](RELEASE_AUDIT.md). [Player release notes](RELEASE_NOTES.md)
 
 Use this development preview with a legally obtained, compatible Mashed: Fully Loaded PC installation. The installer checks the installed MFL.exe hash and the presence of the original asset directories. It adds portable community files alongside the original installation. It never overwrites a file with different contents. The standalone installer uninstall action removes its own unchanged files and keeps modified or preexisting files. Saves, settings and per-user netplay profiles stay in place.
 
-Run MashedNetplaySetup.exe, choose Install, select v18 or v19 and select the game folder. The selected game and its matching race-link DLL use the same filenames in both versions. Use separate compatible game folders to keep both installed. To switch versions in one folder, uninstall the installed version first. For an older preview, uninstall with its original setup program.
+Run `MashedNetplaySetup.exe`, choose **Yes** to install and select the game folder. If an earlier preview is installed, close all Netplay game windows and the room tool. Select **No** in setup to uninstall. If the installer reports a file in use, close its application and select Retry. Earlier previews with path-only receipts may require the setup program that originally installed them.
 
-Setup requests Windows administrator approval when a protected folder denies access. Open MFLng.netplay.exe and choose Online Multiplayer to host or join. For v18, MashedRooms.exe is also available to manage a two-driver room. The management window uses the built-in .NET Framework on supported Windows 10/11 systems. The game uses the same x86 Visual C++ Redistributable prerequisite as the upstream MFLng build.
+New installations record the SHA-256 of each added file. A newer setup can use those records to remove an earlier installation while preserving files changed after installation. Path-only records from older previews still require their original setup if the packaged files differ. An incomplete removal reports the retained files and keeps the installation record until they are resolved.
 
-Keep invitations and passwords private. Use loopback for multiple games on one PC, or use your approved LAN or Internet interface. Read the networking diagnostics before sharing an external invitation. An external candidate needs a verified connection from an independent network.
+Setup requests Windows administrator approval when a protected folder denies access. Open MFLng.netplay.exe and choose Multiplayer → Online Multiplayer to host or join. Multiplayer → Local Multiplayer opens the original local play menu. MashedRooms.exe can also manage a room. The management window uses the built-in .NET Framework on supported Windows 10/11 systems. The game uses the same x86 Visual C++ Redistributable prerequisite as the upstream MFLng build.
+
+The host selects **Start Race** after each connected guest selects **Set Ready**. The race starts in each participant's open game window. On one PC, open two windows from the same installation and select **Join Local Host** in the second window. Press Escape during loading or the first countdown to cancel back to the room. The room shows the selected track, car model and weapon set. The host changes them under **Race Options** and guests can view the same settings. Select your seat or **Choose Colour** to pick an available icon. The room keeps that colour when you reconnect and uses it in the race.
+
+**Available Rooms** appears when you open Online Multiplayer. Choose **Host Room** and create the room. It accepts local connections automatically, including supported virtual LANs such as Hamachi and Radmin VPN. A guest can select an open listing to join immediately. A locked listing requests the password without an IPv4 field. For a room that is missing from the list, choose **Join Room** and enter the host's IPv4 address from the shared LAN or VPN. **Join Local Host** connects to a room on the same computer. Press Enter once to open a highlighted text field and again to save it. Escape cancels editing.
+
+Share room passwords privately. The standalone server documents [operator-managed Internet hosting](INTERNET_CONNECTIVITY.md) separately.
+
+## Fork and release refs
+
+The publishing repository is [Zaferius/mashed-netplay](https://github.com/Zaferius/mashed-netplay), a GitHub fork of [MFL-recomp](https://github.com/mashed-reverse-engineering/MFL-recomp). This checkout uses `origin` for MFL-recomp and `github` for the fork. Keep `master` on the fork as the upstream reference. Keep multiplayer changes on `netplay` and use the local `release/netplay-0.1.0-preview` branch for the candidate. The candidate branch carries the release source on top of the existing public preview, so the fork can advance from its current public commit. The development branch retains the detailed history and local lab handoff. The proposed public tag is `netplay-v0.1.0-preview`.
+
+Upstream expressed support for the fork, upstream credits and a distinct release name. Explicit permission for redistribution of the compiled installer is pending. [Upstream request](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4)
 
 ## Build the Windows installer
 
@@ -18,19 +30,26 @@ Use the Windows x86 MSVC build tools and MSYS2 MINGW32 packages listed in [build
 
 Extract `MFLng-r20261130-0428-624e525.zip` from the pinned upstream release into a folder named `mflng-runtime` beside this checkout. The packager verifies the runtime DLLs against the hashes in `tools/netplay/package_netplay.py`. [Pinned MFLng release](https://github.com/mashed-reverse-engineering/MFL-recomp/releases/tag/r20261130-0428-624e525)
 
-Run in PowerShell from the checkout. Each game build has its own bridge. Both versions share the room server and Windows room manager.
+Run in PowerShell from the checkout. The installer uses the flexible-room game build and its matching bridge.
 
 ```powershell
 $env:MFL_RW_DLL = (Resolve-Path ../mflng-runtime/mflrw.dll).Path
-.\tools\build_baseline_windows.cmd netplay
 .\tools\build_baseline_windows.cmd netplay-group
-.\tools\netplay\build-room.ps1 -OutputDirectory ../build-baseline/native-lobby-server
-.\tools\netplay\build-room-ui.ps1 -OutputDirectory ../build-baseline/phase9
-.\tools\netplay\build-netplay-installer.ps1 -GameBuild ../build-baseline/netplay -GroupGameBuild ../build-baseline/netplay-group -ServerBuild ../build-baseline/native-lobby-server -UiBuild ../build-baseline/phase9 -Runtime ../mflng-runtime -OutputDirectory ../build-baseline/installer-lobby-preview
+.\tools\netplay\build-room.ps1 -OutputDirectory ../build-baseline/airstrike-server
+.\tools\netplay\build-room-ui.ps1 -OutputDirectory ../build-baseline/airstrike-ui
+.\tools\netplay\build-netplay-installer.ps1 -GroupGameBuild ../build-baseline/netplay-group -ServerBuild ../build-baseline/airstrike-server -UiBuild ../build-baseline/airstrike-ui -Runtime ../mflng-runtime -OutputDirectory ../build-baseline/release-netplay-0.1.0-preview/windows
 ```
 
-The build writes `MashedNetplaySetup.exe` and a payload checksum list to `../build-baseline/installer-lobby-preview`. Its explicit allowlist covers the two community game builds, matching bridges, room tools, runtime DLLs and notices. The game reads the original assets and executable from your compatible installation.
+The build writes `MashedNetplaySetup.exe` and the payload ZIP and a payload checksum list to `../build-baseline/release-netplay-0.1.0-preview/windows`. Its explicit allowlist covers the game build, matching bridge, room tools, the pinned runtime DLLs, credits, release notes and license notices. The game reads the original assets and executable from your compatible installation.
 
-Test installation and removal separately for each version on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`, with `--variant v18` or `--variant v19`. The installer CLI takes `--install-v18`, `--install-v19` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The local build is unsigned. Before distributing the binary, verify redistribution rights and corresponding source obligations, test on a clean Windows host, and complete the human and Internet acceptance matrix.
+Test installation and removal on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`. Supply the earlier two-version setup with `--alternate-installer` to verify removal of both earlier versions. The installer CLI takes `--install` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The local build is unsigned. Before distributing the binary, complete the [release checklist](#release-checklist).
 
-[MFL-recomp runtime source and release information](https://github.com/mashed-reverse-engineering/MFL-recomp).
+## Release checklist
+
+1. Verify that the candidate descends from upstream `624e5259adab7444f14e87f1c4bd0eafb92bc8fb`. Check the source delta for original game files, profiles and lab folders.
+2. Verify that setup embeds the audited ZIP and that its runtime hashes match the allowlist. Keep the installer test results with the exact setup hash.
+3. Supply the matching FFmpeg 7.1 source and build script and the locked MPL-2.0 `attohttpc 0.30.1` crate source as separate release assets. Identify the exact matching fork commit in the public notes. [Contents and licenses](RELEASE_AUDIT.md)
+4. Run the [VPN playtest](INTERNET_CONNECTIVITY.md#hamachi-and-radmin-vpn-playtest) on each VPN with two PCs on independent connections. Test installation and removal on a clean Windows machine.
+5. Record explicit permission covering the compiled installer and its bundled MFL-recomp runtime components before distributing the setup. Use the [prepared release notes](RELEASE_NOTES.md).
+
+[MFL-recomp runtime source and release information](https://github.com/mashed-reverse-engineering/MFL-recomp) · [Binary redistribution request](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4)

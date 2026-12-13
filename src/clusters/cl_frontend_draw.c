@@ -4,6 +4,9 @@
 #include "mfl_fix.h"
 #if MFL_FIX_DEVELOPER_NETPLAY
 #include "mfl_online_menu.h"
+#if MFL_FIX_WIDESCREEN
+extern float mfl_widescreen_2d_x_scale(void);
+#endif
 #endif
 /* DECLS-BEGIN */
 /*008c80a0*/ extern struct MenuItemAnim g_menu_item_anims[30];
@@ -149,6 +152,20 @@ void frontend_draw(void)
     }
   }
   menu_fade_overlay_draw(1);
+#if MFL_FIX_DEVELOPER_NETPLAY
+  if (g_frontend_state < 4 && g_menu_records[g_menu_current].page_id != MFL_PAGE_MULTIPLAYER_HUB &&
+      mfl_online_page(g_menu_records[g_menu_current].page_id)) {
+    float width_scale = 1.0f;
+#if MFL_FIX_WIDESCREEN
+    width_scale = mfl_widescreen_2d_x_scale();
+#endif
+    mfl_online_draw_page(g_menu_records[g_menu_current].page_id,
+        g_menu_records[g_menu_current].selected, width_scale);
+    RwRenderStateSet(6, (void *)1);
+    RwRenderStateSet(8, (void *)1);
+    return;
+  }
+#endif
   if (g_frontend_state < 4) {
 #if MFL_FIX_PREFS
     mfl_prefs_menu_scales();      /* the Preferences rows' caption scale, from the state the items are drawn with now (mfl_settings_menu.c) */
@@ -218,6 +235,19 @@ button:
           g.h = g.gh;
         }
       }
+#if MFL_FIX_DEVELOPER_NETPLAY
+      if ((bn == 2 && mfl_online_main_menu(g_menu_records[g_menu_current].item_list)) ||
+          (bn <= 2 && g_menu_records[g_menu_current].page_id == MFL_PAGE_MULTIPLAYER_HUB)) {
+        float width_scale = 1.0f;
+#if MFL_FIX_WIDESCREEN
+        width_scale = mfl_widescreen_2d_x_scale();
+#endif
+        if (g_menu_records[g_menu_current].page_id == MFL_PAGE_MULTIPLAYER_HUB)
+          mfl_online_hub_button(bn - 1, g.x, g.y, g.gx + g.gw - g.x, g.h, width_scale);
+        else
+          mfl_online_main_button(g.x, g.y, g.gx + g.gw - g.x, g.h, width_scale);
+      }
+#endif
       if (g_menu_start_race_requested != 0) {
         row = 1;
       }
@@ -286,10 +316,6 @@ button:
       }
     }
     hud_menu_draw_all_panels();
-#if MFL_FIX_DEVELOPER_NETPLAY
-    if (g_menu_records[g_menu_current].page_id == MFL_PAGE_ONLINE_ROOM)
-      mfl_online_draw_room(g_menu_records[g_menu_current].selected);
-#endif
   }
   RwRenderStateSet(6, (void *)1);
   RwRenderStateSet(8, (void *)1);

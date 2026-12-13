@@ -2,6 +2,28 @@
 /* Installed cluster app_main_loop (tools/cluster_install.py from output/cluster_pilot_x2/app_main_loop.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY
+#include "mfl_online_menu.h"
+extern struct MenuRecord g_menu_records[14];
+extern int g_menu_current, g_message_state;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern int g_frontend_state, g_menu_69cc48;
+extern struct PlayerSlot g_player_slots[4];
+extern struct PlayerInput g_player_inputs[12], g_player_inputs_previous[12];
+
+static void native_room_frame(void)
+{
+    int page = g_menu_current > 0 && g_menu_current < 14 ? g_menu_records[g_menu_current].page_id : 0;
+    int pad = g_player_slots[0].controller;
+    int leave_results = page == MENU_PAGE_RACE_RESULTS && g_frontend_state == 3 &&
+        !g_message_state && (unsigned int)pad < 4 &&
+        ((g_player_inputs[pad].menu_back && !g_player_inputs_previous[pad].menu_back) ||
+         (g_menu_69cc48 == 4 && g_player_inputs[pad].menu_select &&
+          !g_player_inputs_previous[pad].menu_select));
+    mfl_online_native_frame(page, leave_results);
+}
+#endif
+#endif
 extern __declspec(dllimport) void __stdcall Sleep(int milliseconds);
 /*00843e7c*/ extern int g_quit_requested;
 /*0076e7e8*/ extern int g_sleep_remainder;
@@ -163,10 +185,19 @@ int app_main_loop(void)
 #endif
     frontend_init_menus();
     input_update();
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    native_room_frame();
+#endif
 #if MFL_FIX_DEVELOPER_NETPLAY
     mfl_netplay_results_input();
 #endif
     app_state_frontend_frame();
+#if MFL_FIX_DEVELOPER_NETPLAY
+    mfl_online_cursor((g_app_state == APP_STATE_MAIN_LOOP_INIT || g_app_state == APP_STATE_MENU) &&
+        g_menu_current > 0 && g_menu_current < 14 && !g_message_state &&
+        mfl_online_mouse_page(g_menu_records[g_menu_current].page_id, g_menu_records[g_menu_current].item_list,
+            g_menu_records[g_menu_current - 1].page_id));
+#endif
 #if MFL_FIX_FIXED_STEP
     render_frame();
 #else
@@ -195,6 +226,9 @@ int app_main_loop(void)
     g_app_main_76e844 = g_sleep_remainder;
     g_app_main_76e848 = frame_ticks;
   }
+#if MFL_FIX_DEVELOPER_NETPLAY
+  mfl_online_cursor(0);
+#endif
   return 1;
 }
 

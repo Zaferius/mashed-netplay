@@ -22,6 +22,7 @@ rpassword = "7"
 anyhow = "1"
 sha2 = "0.10"
 igd-next = { version = "0.18.0", default-features = false, features = ["io_sync"] }
+if-addrs = "0.14"
 
 [profile.release]
 strip = true

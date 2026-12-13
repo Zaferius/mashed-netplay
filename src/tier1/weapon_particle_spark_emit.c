@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_weapon_spark(const float *position, float size);
+#endif
 /*00481fd0*/ extern double random_range();
 /*00482010*/ extern int random_int_range();
 /*004846e0*/ extern int point_lerp_to_aux_camera();
@@ -34,6 +38,9 @@ void weapon_particle_spark_emit(undefined4 pos,float size)
   size_pair[1] = size;
   grey = random_int_range(0,SPARK_GREY_RANGE);
   if ((int)g_weapon_6a6230 < SPARK_MAX_COUNT) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    mfl_netplay_weapon_spark((const float *)pos, size);
+#endif
     grey = -1 - grey;
     color.red = grey;
     color.green = grey;

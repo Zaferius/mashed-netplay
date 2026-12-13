@@ -106,8 +106,12 @@ def check(exe, report, mode, drivers, exercise_actions=False, screenshot=None):
         expected = 1 if mode == "H" else 2
         wait_until(lambda: page() == ROOM_PAGE and word("g_mfl_online_seat") == expected, 40)
         original_table = struct.unpack("<I", read(addresses["g_menu_page_item_lists"] + 4, 4))[0]
-        _, title, item_type, destination, _ = struct.unpack("<5I", read(original_table + 18 * 4, 20))
-        report["native_menu_row"] = (title, item_type, destination) == (0x1700, 0xff050000, 0x100)
+        menu_items = struct.unpack("<39I", read(original_table, 39 * 4))
+        report["one_multiplayer_entry"] = (
+            menu_items[15:17] == (0xff050000, 0x105)
+            and menu_items.count(0x105) == 1 and 0x1700 not in menu_items
+            and menu_items[-1] == 0xff070000
+        )
         report["native_lobby"] = page() == ROOM_PAGE
         report["authenticated_slot"] = word("g_mfl_online_seat")
 

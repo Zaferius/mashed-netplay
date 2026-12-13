@@ -1,6 +1,10 @@
 // cluster-entries: weapon_effects_particles_update
 /* Installed cluster weapon_effects_particles_update (tools/cluster_install.py from output/cluster_pilot_dtrig/weapon_effects_particles_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "race_link.h"
+#endif
 extern double sin(double);
 /*00465250*/ extern void *material_uv_scroll_update(void *atomic, void *data);
 /*004c56c0*/ extern void FUN_004c56c0(void *clump, unsigned char *colour_out);
@@ -117,3 +121,79 @@ __declspec(naked) void weapon_effect_scale_by_camera_distance_r(struct WeaponEff
         ret
     }
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern RwMatrix *RwFrameGetLTM(RwFrame *frame);
+extern RwFrame *RwFrameTransform(RwFrame *frame, RwMatrix *matrix, enum RwOpCombineType op);
+extern void clump_set_flag_on_atomics(RpClump *clump, unsigned int on);
+extern RpClump *RpClumpRender(RpClump *clump);
+
+void mfl_capture_weapon_laser(int index, MflNetplayWeaponVisual *visual)
+{
+    const WeaponEffectSlot *slot = &g_weapon_6a9420[index];
+    RwFrame *frame = slot->clump ? *(RwFrame **)((char *)slot->clump + 4) : 0;
+    int col, axis;
+    if (!slot->active || !frame)
+        return;
+    visual->laser = slot->glow_visible ? 2 : 1;
+    for (axis = 0; axis < 4; ++axis)
+        visual->colour[axis] = slot->colour[axis];
+    for (axis = 0; axis < 3; ++axis)
+        visual->glow_position[axis] = slot->position[axis];
+    for (col = 0; col < 4; ++col)
+        for (axis = 0; axis < 3; ++axis)
+            visual->laser_pose[col * 3 + axis] = ((const float *)RwFrameGetLTM(frame))[col * 4 + axis];
+}
+
+void mfl_present_weapon_laser_glows(const MflNetplayWeaponVisual *visual)
+{
+    int index, axis;
+    const float *camera = aux_camera_get_position(0);
+    for (index = 0; index < MFL_NETPLAY_CARS; ++index) {
+        float position[3], size[2] = {0.4f, 0.4f};
+        unsigned char colour[4] = {visual[index].colour[0], visual[index].colour[1],
+                                   visual[index].colour[2], 255};
+        if (visual[index].laser != 2)
+            continue;
+        for (axis = 0; axis < 3; ++axis)
+            position[axis] = visual[index].glow_position[axis] * 0.9f + camera[axis] * 0.1f;
+        particles_set_color(colour);
+        particles_set_size(size);
+        particles_set_position(position);
+        particles_add(g_particles_6a93e0);
+        for (axis = 0; axis < 3; ++axis) {
+            position[axis] = position[axis] * 0.9f + camera[axis] * 0.1f;
+            colour[axis] = 255;
+        }
+        colour[3] = 200;
+        size[0] = size[1] = 0.12f;
+        particles_set_color(colour);
+        particles_set_size(size);
+        particles_set_position(position);
+        particles_add(g_particles_6a93e0);
+    }
+    particles_flush(g_particles_6a93e0);
+}
+
+void mfl_draw_weapon_laser(int index, const MflNetplayWeaponVisual *visual)
+{
+    RpClump *clump = g_weapon_6a9420[index].clump;
+    RwFrame *frame = clump ? *(RwFrame **)((char *)clump + 4) : 0;
+    RwMatrix pose = {0};
+    unsigned char colour[4];
+    int col, axis;
+    if (!frame || !visual->laser)
+        return;
+    for (col = 0; col < 4; ++col) {
+        colour[col] = visual->colour[col];
+        for (axis = 0; axis < 3; ++axis)
+            ((float *)&pose)[col * 4 + axis] = visual->laser_pose[col * 3 + axis];
+    }
+    RwFrameTransform(frame, &pose, rwCOMBINEREPLACE);
+    FUN_004c56c0(clump, colour);
+    RpClumpForAllAtomics(clump, material_uv_scroll_update, 0);
+    clump_set_flag_on_atomics(clump, 1);
+    RpClumpRender(clump);
+    clump_set_flag_on_atomics(clump, 0);
+}
+#endif

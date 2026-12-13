@@ -6,9 +6,9 @@ One Windows x64 process owns one room. The same program in join mode connects on
 
 The standalone process terminates QUIC and forwards validated messages through a connected loopback UDP socket. The alternative of managing a network listener embedded in the game via IPC would move public packet parsing, TLS and room lifetime into the x86 game and couple them to menu transitions. The bridge costs an extra local hop. It isolates the public transport, keeps credentials out of the game, and lets the room survive game exit. A local process with access to the same Windows account is trusted. Loopback UDP alone provides no protection from a malicious local process.
 
-The optional MFL_NETPLAY_BRIDGE_PORT changes the DLL peer only. The original logical ports, keyboard routing, direct tests, gameplay epochs and game validation remain. The owner sends setup before state. Only slot 2 may return matching setup acknowledgements and control frames. A room has 2–4 members including the owner. The v18 simulation has two human drivers. Members 3 and 4 cannot inject controls or start a third driver. Ready and vehicle fields are lobby preferences.
+The optional MFL_NETPLAY_BRIDGE_PORT changes the DLL peer only. The original logical ports, keyboard routing, direct tests, gameplay epochs and game validation remain. The owner sends setup before state. The v18 compatibility simulation has two active drivers. Only its assigned guest may return setup acknowledgements and controls. The current flexible rooms use the group layout described below.
 
-A connection loss reserves the slot for 12 seconds after detection. A private in-memory reconnect key restores the same bridge session. Delayed disconnect callbacks cannot remove a replacement connection. A clean departure frees a lobby seat. Slot 2 stays protected during an active race even after reservation expiry. Rejoining a running race requires the original live game and bridge. Use reset only after closing both games. Stop closes connections and releases sockets without terminating the user's game.
+A connection loss reserves the slot for 12 seconds after detection. A private in-memory reconnect key restores the same bridge session. Delayed disconnect callbacks cannot remove a replacement connection. A clean departure frees a lobby seat. The active race retains its frozen driver assignments even after a lobby reservation expires. Rejoining a running race requires the original live game and bridge. Use reset only after closing both games. Stop closes connections and releases sockets without terminating the user's game.
 
 ## Operator interface
 
@@ -16,14 +16,16 @@ Interactive host and join read names, a hidden invitation on join and optional h
 
 See [wire format](NETWORK_PROTOCOL.md), [manual scenarios](MANUAL_TESTING.md) and [setup](BUILD_INSTRUCTIONS.md#private-room-console).
 
-## Managed lobby
+## Managed console lobby
 
 Start the owner with `--lobby` to require an explicit plan and the active guest's readiness. The managed lobby capability is optional in the admission response. The direct and original room paths remain compatible. In managed mode `players` is a read-only query. A readiness update carries the observed settings revision. Reconfiguration invalidates readiness and an armed match freezes the configuration. The owner is the only process that can configure, begin and finish.
 
 The host resolves the configured index in the installed game's Standard Play table and applies options through the existing pre-load setup hook. The owner process forwards the host's setup only when it matches the frozen plan. The passive game loads and validates the native setup as before. After both games close, finish clears the gameplay epoch and keeps authenticated connections and their seat assignments. The next match has a new sequence number and fresh game processes. Same-course in-game rematches still use the original results flow.
 
-## Current v19 rooms and the native lobby
+## Current flexible rooms and the native lobby
 
-Use the existing v18 game and DLL for a two-driver room. A group room uses a v19 game and DLL for every participating driver. The server fans out the original host's frames and authenticates each guest input by seat. It checks setup acknowledgements and accepts gameplay data only in the armed match. Every remote drive record and acknowledgement has independent state in the host game.
+The installer uses game wire 25 for two, three and four active drivers. The host freezes the connected roster and settings at the start. A flexible room maps persistent room seats to contiguous race slots. The server checks acknowledgements and gameplay datagrams against the armed match and the authenticated slot. The host game tracks remote controls and acknowledgements independently for each driver. The direct v18 game and bridge remain available for compatibility tests.
 
-The in-game lobby opens a hidden server process using inheritable anonymous pipes. The console and Windows Forms interfaces remain available. The private pipe serializes bounded display fields for the native menu and accepts the existing room commands. The two UI modes open the same rooms. See [Group Racing](GROUP_RACING.md).
+The native lobby starts a hidden helper on private inherited pipes. It sends bounded menu state and receives host and guest room commands. The native start command loads the race in each current game window and the room survives normal completion or cancellation. The console and Windows Forms interfaces remain available. [Group Racing](GROUP_RACING.md)
+
+Native hosting listens on eligible local IPv4 interfaces for discovery. Listed open rooms connect directly and locked listings ask for the password. The admission marker from discovery is scoped to the LAN path. Private invitation handling remains available for separately configured rooms. [Network protocol](NETWORK_PROTOCOL.md#native-room-discovery)

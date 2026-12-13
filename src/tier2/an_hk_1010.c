@@ -1,5 +1,8 @@
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern float mfl_netplay_cup_step(float native_step);
+#endif
 /*004015b0*/ extern undefined __cdecl cup_scene_draw_team_overlay(undefined4 p0, undefined4 p1);
 /*004220f0*/ extern int vehicle_get_position_158();
 /*00422280*/ extern char *vehicle_part_frame();
@@ -89,6 +92,9 @@ void cup_scene_update_object(float blend,int car_index)
     cos_part = (double)cos((double)g_cup_scene_64cb04);
     frame.fwd_offset = (float)(cos_part * (double)g_cup_scene_64cb08);
     angle_step = g_tick_seconds * g_cup_scene_64cb0c;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    angle_step = mfl_netplay_cup_step(g_tick_seconds) * g_cup_scene_64cb0c;
+#endif
     angle_step = angle_step * g_cup_scene_64cb14;
     angle_step = angle_step * k_f_0_2;
 #if MFL_FIX_PREFS

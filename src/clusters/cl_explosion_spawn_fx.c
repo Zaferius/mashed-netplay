@@ -1,6 +1,10 @@
 // cluster-entries: explosion_spawn_fx
 /* Installed cluster explosion_spawn_fx (tools/cluster_install.py from output/cluster_pilot_hb1/explosion_spawn_fx.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_scene_blast(const float *position);
+#endif
 /*00472340*/ extern int sfx_play_player_set_at();
 /*00481fd0*/ extern double random_range();
 /*004866b0*/ extern int fx_emitter_spawn_a_default();
@@ -84,6 +88,9 @@ float10 explosion_spawn_fx_n(FxSceneObject *effect)
   frame.colour_b = ((int)(frame.rand_b * 150.0f));
   if (effect->exploded == 0) {
     if (float_1_0 <= frame.damage_frac) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      mfl_netplay_scene_blast(obj_pos);
+#endif
       g_explosion_651aa4 = g_explosion_651aa4 + 1;
       *(undefined4 *)&effect->exploded = 1;
       *(undefined4 *)&effect->vel.y = 0;

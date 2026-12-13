@@ -1,6 +1,11 @@
 // cluster-entries: weapon_flamethrower_update
 /* Installed cluster weapon_flamethrower_update (tools/cluster_install.py from output/cluster_pilot_j1/weapon_flamethrower_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "race_link.h"
+extern void mfl_netplay_ground_fire(const RwMatrix *matrix, float scale);
+#endif
 /*004667d0*/ extern undefined __cdecl weapon_flame_push_cars(undefined4 p0, undefined4 p1, undefined4 p2, undefined4 p3);
 /*00467ea0*/ extern int weapon_get_rw_801b14();
 /*00475760*/ extern int aux_camera_get_position();
@@ -72,6 +77,51 @@ __declspec(naked) int weapon_flamethrower_register_trigger_sphere_r(void *flame_
 
 /* weapon_flamethrower_update */
 
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void submit_flame(undefined4 batch, const float *position, float age, float angle)
+{
+    unsigned char colour[4] = {255, 255, 255, (unsigned char)(255.0f - age * 235.0f)};
+    float radius = (age < k_f_0_25 ? age : k_f_0_25) * k_f_2_5 + k_f_0_4;
+    float size[2] = {radius, radius};
+    int tile = (int)(age * 15.0f);
+    particle_batch_add(batch, position, colour);
+    particle_batch_set_uv_a(batch, size);
+    particle_batch_set_size(batch, *(int *)&angle);
+    particle_batch_set_uv_b_c(batch, &g_weapon_flamethrower_60db20 + tile * 0x10,
+                              &g_weapon_flamethrower_60db28 + tile * 0x10);
+}
+
+void mfl_capture_weapon_flames(int slot, MflNetplayWeaponVisual *visual)
+{
+    const float *particle = (const float *)&g_weapon_flamethrower_6a9740 + slot * MFL_FLAME_PARTICLES * 13;
+    int i, axis;
+    visual->count = 0;
+    for (i = 0; i < MFL_FLAME_PARTICLES; ++i, particle += 13) {
+        if (*(const int *)&particle[6] && *particle >= 0 && *particle < 1) {
+            MflNetplayFlame *flame = &visual->flames[visual->count++];
+            for (axis = 0; axis < 3; ++axis)
+                flame->position[axis] = particle[axis - 6];
+            flame->age = *particle;
+            flame->angle = particle[4];
+        }
+    }
+}
+
+void mfl_present_weapon_flames(int slot, const MflNetplayWeaponVisual *visual)
+{
+    undefined4 batch = *(undefined4 *)(g_weapon_6a9588 + 0x68 * slot + 0x10);
+    unsigned int i;
+    if (!batch)
+        return;
+    for (i = 0; i < visual->count; ++i) {
+        const MflNetplayFlame *flame = &visual->flames[i];
+        submit_flame(batch, flame->position, flame->age, flame->angle);
+        if (i % 5 == 4 || i + 1 == visual->count)
+            particle_batch_mark_current_active(batch);
+    }
+    fx_system_flush(batch);
+}
+#endif
 
 void weapon_flamethrower_update(void)
 
@@ -191,6 +241,9 @@ void weapon_flamethrower_update(void)
               rwmatrix_from_three_points((undefined4)frame_obj.hit_fx_matrix,(undefined4)frame_obj.hit_basis,(undefined4)&frame_obj.hit_pos_x);
               rand_val = (float10)random_range(0x3e99999a,0x3fa66666);
               fx_spawn_from_matrix_2(frame_obj.hit_fx_matrix,(fbits1 = (float)rand_val, *(int *)&fbits1));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+              mfl_netplay_ground_fire((const RwMatrix *)frame_obj.hit_fx_matrix, fbits1);
+#endif
             }
           }
           tmp_f = g_tick_seconds + particle[2];
@@ -207,6 +260,9 @@ void weapon_flamethrower_update(void)
             weapon_flamethrower_register_trigger_sphere_r((void *)(particle + -6),(void *)frame_obj.flame_index);
           }
           aux_position = particle + -6;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+          submit_flame(*(undefined4 *)(batch + 0x10), aux_position, *particle, particle[4]);
+#else
           particle_batch_add(*(undefined4 *)(batch + 0x10),aux_position,&frame_obj.color_r);
           tmp_f = k_f_0_25;
           if (*particle < k_f_0_25) {
@@ -220,6 +276,7 @@ void weapon_flamethrower_update(void)
           particle_batch_set_uv_b_c
                     (*(undefined4 *)(batch + 0x10),&g_weapon_flamethrower_60db20 + tmp_i * 0x10,
                      &g_weapon_flamethrower_60db28 + tmp_i * 0x10);
+#endif
           *aux_position = particle[-3] + *aux_position;
           *(int *)&particle[1] = *(int *)&particle[1] + 1;
           particle[-5] = particle[-2] + particle[-5];

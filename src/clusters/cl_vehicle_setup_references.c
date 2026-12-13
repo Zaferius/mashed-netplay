@@ -39,7 +39,12 @@
 #define VEHICLE_PART_LAST (0x7f) /* last part index scanned (inferred) */
 
 #if MFL_FIX_DEVELOPER_NETPLAY
-void mfl_vehicle_present_pose(int slot, RwMatrix *matrix)
+#if !MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void vehicle_ground_probe_update_n(VehicleRecord *vehicle);
+extern unsigned int g_tick_number;
+#endif
+
+void mfl_vehicle_present_pose(int slot, RwMatrix *matrix, unsigned int tick)
 {
   struct VehicleRecord *vehicle = &g_vehicle_table[slot];
   RwMatrix *part;
@@ -50,6 +55,17 @@ void mfl_vehicle_present_pose(int slot, RwMatrix *matrix)
   vehicle->world_sphere[0] = part->pos.x;
   vehicle->world_sphere[1] = part->pos.y;
   vehicle->world_sphere[2] = part->pos.z;
+  g_game_659d0c = course_get_ambient_light();
+  g_particles_659d70 = course_get_directional_light();
+#if !MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  {
+    unsigned int local_tick = g_tick_number;
+    /* A held or lost snapshot must not prevent a slot from sampling the ground. */
+    g_tick_number = (tick & ~3u) | (unsigned int)slot;
+    vehicle_ground_probe_update_n(vehicle);
+    g_tick_number = local_tick;
+  }
+#endif
 }
 #endif
 

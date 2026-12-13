@@ -1,6 +1,10 @@
 // cluster-entries: race_course_loaded
 /* Installed cluster race_course_loaded (tools/cluster_install.py from output/cluster_pilot_md/race_course_loaded.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "mfl_online_menu.h"
+#endif
 typedef int CourseId;
 typedef struct { char c[8]; } Text8;   /* the 8 byte string "waiting\0" copied as two dwords */
 /*00408900*/ extern int fx_objects_destroy();
@@ -139,6 +143,14 @@ void __cdecl race_course_loaded(int event,int round_index)
     load_ticks_f = load_ticks_f + k_f_4_2949673e9;
   }
   debug_printf("course LoadTime is %u (%.3f)\n",load_ticks,(double)(load_ticks_f * k_f_3_3333333en7));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  if (mfl_online_race_active()) {
+    /* The room's Ready/Start already confirmed this load for both players. */
+    g_hud_7ef7b4 = 1;
+    g_race_course_loaded_event = 1;
+    return;
+  }
+#endif
   lookup_result = get_event_type();
   if (lookup_result == 0x12) {
     return;

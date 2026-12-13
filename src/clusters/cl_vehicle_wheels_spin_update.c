@@ -1,6 +1,7 @@
 // cluster-entries: vehicle_wheels_spin_update
 /* Installed cluster vehicle_wheels_spin_update (tools/cluster_install.py from output/cluster_pilot8/vehicle_wheels_spin_update.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 /* DECLS-BEGIN */
 /* DECLS-END */
 /* Cluster vehicle_wheels_spin_update: rotates the wheel frames of a vehicle (three or four wheels, depending on the vehicle type): the
@@ -14,6 +15,37 @@ extern float g_car_62ac74;       /* up axis */
 extern void __cdecl car_wheel_get_field_3c(int *out, int car, int wheel);
 extern void __cdecl car_get_wheel_average(float *out, int car, int wheel);
 extern RwFrame *RwFrameRotate(RwFrame *frame, RwV3d *axis, float angle, int combine);
+extern RwFrame *RwFrameTranslate(RwFrame *frame, RwV3d *position, RwOpCombineType combine);
+
+static RwFrame *wheel_frame_at(const VehicleRecord *vehicle, int wheel)
+{
+    int part = vehicle->part_frames[wheel];
+    if (vehicle->field_298 == 1)
+        part = vehicle->part_frames[wheel == 2 ? 0x4b : wheel + 0x21];
+    return part ? *(RwFrame **)(part + 4) : NULL;
+}
+
+static void steer_wheel_frame(RwFrame *wheel, float steering)
+{
+    RwFrame *parent = RwFrame_object_parent(wheel);
+    RwV3d position = RwFrame_modelling(parent).pos;
+    RwFrameRotate(parent, (RwV3d *)&g_car_62ac74, steering, rwCOMBINEREPLACE);
+    RwFrameTranslate(parent, &position, rwCOMBINEPOSTCONCAT);
+}
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+void mfl_vehicle_present_wheels(const VehicleRecord *vehicle, const float spin[4], const float steering[4])
+{
+    int wheel, count = vehicle->field_298 == 0 ? 4 : vehicle->field_298 == 1 ? 3 : 0;
+    for (wheel = 0; wheel < count; ++wheel) {
+        RwFrame *frame = wheel_frame_at(vehicle, wheel);
+        if (!frame)
+            continue;
+        RwFrameRotate(frame, (RwV3d *)&g_car_62ac68, spin[wheel], rwCOMBINEREPLACE);
+        steer_wheel_frame(frame, steering[wheel]);
+    }
+}
+#endif
 
 /* was: EDI = vehicle record, stack = ticks */
 void vehicle_wheels_spin_update_n(VehicleRecord *vehicle, unsigned int ticks)
@@ -23,26 +55,16 @@ void vehicle_wheels_spin_update_n(VehicleRecord *vehicle, unsigned int ticks)
         int wheel_rotation;
         float steering;
         unsigned int ticks_copy;
-        RwV3d position;
     } frame;
     int wheel;
 
     for (wheel = 0; wheel < 4; wheel++) {
-        int part;
         RwFrame *wheel_frame;
-        RwFrame *parent;
         float angle;
 
-        if (vehicle->field_298 == 0) {
-            part = vehicle->part_frames[wheel];
-        } else {
-            if (vehicle->field_298 != 1)
-                return;
-            if (wheel == 3)
-                continue;
-            part = (wheel == 2) ? vehicle->part_frames[0x4b] : vehicle->part_frames[wheel + 0x21];
-        }
-        wheel_frame = *(RwFrame **)(part + 4);
+        if (vehicle->field_298 != 0 && (vehicle->field_298 != 1 || wheel == 3))
+            return;
+        wheel_frame = wheel_frame_at(vehicle, wheel);
         car_wheel_get_field_3c(&frame.wheel_rotation, vehicle->index, wheel);
         frame.ticks_copy = ticks;
         angle = (float)ticks * k_f_3_3333333en4;      /* one product per statement, source order */
@@ -55,12 +77,7 @@ void vehicle_wheels_spin_update_n(VehicleRecord *vehicle, unsigned int ticks)
             spin[wheel] = spin[wheel] + k_f_360;
         RwFrameRotate(wheel_frame, (RwV3d *)&g_car_62ac68, spin[wheel], rwCOMBINEREPLACE);
         car_get_wheel_average(&frame.steering, vehicle->index, wheel);
-        parent = RwFrame_object_parent(wheel_frame);
-        frame.position.x = (RwFrame_modelling(parent)).pos.x;
-        frame.position.y = (RwFrame_modelling(parent)).pos.y;
-        frame.position.z = (RwFrame_modelling(parent)).pos.z;
-        RwFrameRotate(parent, (RwV3d *)&g_car_62ac74, frame.steering, rwCOMBINEREPLACE);
-        RwFrameTranslate(parent, &frame.position, rwCOMBINEPOSTCONCAT);
+        steer_wheel_frame(wheel_frame, frame.steering);
     }
 }
 

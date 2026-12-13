@@ -40,6 +40,12 @@ pub fn emit(message: &Value) -> bool {
     let mut out = io::stdout().lock();
     let event = field(message, "event");
     match event {
+        "lan_room" => {
+            let _ = writeln!(out, "lan_room {} {} {} {} {} {}",
+                number(message, "players"), number(message, "capacity"),
+                usize::from(message["locked"] == true), field(message, "ip"),
+                field(message, "id"), label(field(message, "title")));
+        }
         "invite" => {
             let _ = writeln!(out, "invite {}", field(message, "code"));
         }
@@ -65,6 +71,19 @@ pub fn emit(message: &Value) -> bool {
                 usize::from(message["active"] == true),
                 label(field(message, "room"))
             );
+            let _ = writeln!(out, "race_state {} {}", number(&lobby["current_match"], "id"),
+                             number(message, "presentation"));
+            let options = &lobby["options"];
+            if options.is_object() {
+                let _ = writeln!(
+                    out, "options {} {} {} {} {} {}",
+                    number(options, "index"), number(options, "powerups"),
+                    number(options, "length"), number(options, "markers"),
+                    number(options, "vehicle"),
+                    options["model_group"].as_u64().unwrap_or_else(|| number(options, "index") % 15)
+                );
+            }
+            let _ = writeln!(out, "colour 1 {}", number(lobby, "host_colour"));
             let _ = writeln!(
                 out,
                 "player 1 1 1 {} {}",
@@ -82,6 +101,9 @@ pub fn emit(message: &Value) -> bool {
                         number(row, "vehicle"),
                         label(field(row, "name"))
                     );
+                    if let Some(colour) = row["colour"].as_u64() {
+                        let _ = writeln!(out, "colour {} {colour}", number(row, "slot"));
+                    }
                 }
             }
             let _ = writeln!(out, "end_room");
@@ -91,6 +113,14 @@ pub fn emit(message: &Value) -> bool {
         }
         "armed" => {
             let _ = writeln!(out, "armed {}", number(&message["match"], "id"));
+        }
+        "race_start" => {
+            let _ = writeln!(
+                out, "race_start {} {} {} {} {} {} {}",
+                number(message, "id"), number(message, "slot"), number(message, "drivers"),
+                number(message, "bridge"), number(message, "model"),
+                field(message, "settings"), field(message, "colours"),
+            );
         }
         "game_started" => {
             let _ = writeln!(out, "game_started {}", number(message, "pid"));

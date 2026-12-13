@@ -1,20 +1,20 @@
 # Mashed Netplay roadmap
 
-| Phase | Work and acceptance |
-| --- | --- |
-| 1. Baseline | Reproduce a full x86 game build from the pinned public source. Run the original and rebuilt game in isolated copies, reach the menu, complete an offline race and verify local multiplayer. Keep build commands, hashes and test results. |
-| 2. Input pipeline | Trace keyboard/controller binding, human and AI slots, current and previous input, tick ordering and vehicle ownership. Use source, REA, and runtime evidence to select an input integration point. |
-| 3. Remote input | Use a loopback developer client to feed Player 2 while Player 1 uses local controls. Demonstrate steering, throttle, braking and weapon input, a stable race, neutral input on timeout and unchanged offline behavior. |
-| 4. Synchronization | Measure repeatability with the same input. Evaluate host authority, lockstep and a hybrid. Account for RNG, floating point, entity order, physics, bandwidth and latency before committing. |
-| 5. Two game processes | **Automated localhost acceptance passed on 2026-12-11.** Run separate host and client on 127.0.0.1 with isolated data and local rendering. Complete a race with matching setup, state and results, including collisions, weapons, respawns and shared camera behavior. |
-| 6. Private server | Automated two-game loopback and four-member room tests passed. Human verification is pending. See [server architecture](docs/SERVER_ARCHITECTURE.md). |
-| 7. Internet | STUN and UPnP tested on the local router. PCP and NAT-PMP passed simulation. The router reports shared WAN address space. Independent LAN and Internet races, plus global IPv6 reachability, remain open. |
-| 8. Lobby | Managed rooms preserve authenticated seats between races. v19 uses every configured driver seat and requires each guest to ready up. |
-| 9. Server UI | Native Windows room manager passed host start, launch, shutdown and socket release. The guest window passed private join, ready, disconnect, resume and leave on the same PC. |
-| 10. Game UI | Native Online Multiplayer hosts and joins rooms, edits credentials, shows players and readiness, configures and launches races. The race runs in a separate game window. v19 three- and four-driver loopback races passed. |
-| Release | The local v18 and v19 installer preview passed compatibility, preservation and uninstall tests on disposable copies for both versions. Human, independent network, clean host and distribution checks remain open. |
+## Status on 2026-12-13
 
-Follow the test order from stock offline play through rebuilt offline play, local multiplayer, remote input, loopback, LAN and then separate Internet connections. Keep gameplay ahead of GUI work. A running process does not pass a runtime gate.
+| Phase | Status | Evidence and remaining acceptance |
+| --- | --- | --- |
+| 1. Windows baseline | Development baseline accepted | Pinned x86 build and offline race exercised. Original stock executable faults at DirectSound startup on the lab machine. Manual stock comparison and two-human local play remain open. |
+| 2. Input pipeline | Implemented | Native human slots, input binding, tick ordering and vehicle ownership traced and exercised. |
+| 3. Remote input | Implemented and tested | Loopback supplied steering, throttle, braking and weapon input. Timeout returned remote input to neutral. |
+| 4. Synchronization | Architecture selected and tested | The native game on the host remains authoritative. Trace comparison, snapshot replay and repeatable race fixtures support the decision. |
+| 5. Two game processes | Automated acceptance passed | Dedicated v18 developer path remains buildable. Direct mortar and offline Standard Play passed separately on the current checkpoint. |
+| 6. Private server | Implemented and tested on loopback | QUIC admission, guest roles, password, reconnect and multi-member forwarding exercised. Independent-network acceptance is part of phase 7. [Server architecture](docs/SERVER_ARCHITECTURE.md) |
+| 7. LAN and internet | LAN implemented. Internet acceptance open. | Room discovery, direct IPv4 and same-PC joining passed on one machine. Earlier two-PC LAN play was user-reported. An approved STUN and UPnP probe completed with cleanup. Human VPN play across connections, direct Internet play and global IPv6 reachability still need verification. |
+| 8. Lobby | Implemented and tested | A single room supports two to four connected drivers, readiness gating, persistent seats, colour choice and race settings. |
+| 9. Windows room manager | Implemented and tested | Companion host start, launch, shutdown, socket release, private join, ready, reconnect and leave passed on one PC. |
+| 10. In-game room and race | Implemented and tested | Native controls, list joining without IP entry, existing-window race, cancel and return, and three- and four-driver airstrikes passed their fixtures. Broader human and visual coverage remains open. |
+| Windows release | Local preview verified | Unified game wire 25 setup passed 26 checks on disposable copies. Release preparation uses the existing GitHub fork and the distinct Mashed Netplay 0.1.0 Preview name. Clean Windows acceptance and explicit installer redistribution permission remain open. [Release guide](docs/RELEASE.md) |
 
 ## Windows gameplay baseline decision
 
@@ -26,4 +26,9 @@ The concurrent trace covered 900 steps per process in a Standard Play fixture. E
 
 ## Next milestone
 
-The manual playtest matrix calls for two humans on separate PCs, broader weapons and courses, and an independent network with a routable host. Test both installer variants on a clean Windows host and complete the distribution review. Broaden group coverage across courses, effects and human games before publication. Keep the independent LAN and separate-network race gates open until observed. The Phase 5 result applies to two automated human slots in Standard Play on one PC. Two-person hardware testing, broader course and secondary effect coverage, detailed statistics, track changes between matches and Internet testing remain separate work.
+1. Run the current setup with two humans on separate PCs. Verify open and locked joins, readiness, repeated races, pause, cancel and host loss. Extend this to three and four drivers and retest the airstrike with physical controls.
+2. Run the same scenario from independent internet connections using a shared Hamachi or Radmin VPN. Check both discovery and manual IPv4. Track an approved, independently routed direct Internet race as a separate acceptance gate.
+3. Broaden guest visuals across courses and weapon variants, especially vehicles, effects and repeated standings. Install and uninstall on a clean Windows host.
+4. Follow [upstream issue #4](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4) and finish redistribution and corresponding-source checks before a public Windows release.
+
+EOS was discussed as a possible future transport. The current milestone uses existing LAN and VPN paths. [Manual test matrix](docs/MANUAL_TESTING.md#native-online-entry) · [Release audit](docs/RELEASE_AUDIT.md)

@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_car_fire(int car, int part, float size, float alpha, const float *position);
+#endif
 /*00751a18*/ extern undefined4 g_effects_update_751a18;
 /*00751b38*/ extern undefined4 g_effects_update_751b38;
 /*00751b54*/ extern char *g_effects_update_751b54;
@@ -45,6 +49,9 @@ void fx_explosion_spawn(int system_id,int slot_id,undefined4 param_3,undefined4 
   if ((&g_effects_update_751b38)[slot_index] != 1) {
     /* read the slot's position into frame (3 dwords) */
     vehicle_part_position_by_index_n((void *)system_id, slot_id, (RwV3d *)(&frame.slot_pos_x));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    mfl_netplay_car_fire(system_id, slot_id, *(float *)&param_3, *(float *)&param_4, (const float *)&frame.slot_pos_x);
+#endif
     /* copy the position into every sub puff, walking backwards through the slot's block */
     puffs_left = SUB_PUFFS_PER_SPAWN;
     puff_ptr = &g_effects_update_751a18 + system_id * SLOTS_PER_SYSTEM + slot_id * PUFF_DWORDS_PER_SLOT;

@@ -43,6 +43,8 @@ def main():
     parser.add_argument("exe", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--local-multiplayer", action="store_true",
+                        help="play a two-driver local Standard Play race from Multiplayer")
     parser.add_argument("--wake-inactive", action="store_true",
                         help="Post WM_NULL while the windowed offline race waits in the background")
     parser.add_argument("--check-background", action="store_true",
@@ -57,8 +59,11 @@ def main():
                        LOCALAPPDATA=str(exe.parent / "smoke-profile"))
     for key in ("MFL_NETPLAY_ROLE", "MFL_MULTIPLAYER_SMOKE", "MFL_RACE_TRACE", "MFL_PLAYER2_UDP_PORT"):
         environment.pop(key, None)
+    if args.local_multiplayer:
+        environment["MFL_MULTIPLAYER_SMOKE"] = "1"
     Path(environment["LOCALAPPDATA"]).mkdir(exist_ok=True)
     report = {"executable": str(exe), "passed": False, "observations": [],
+              "local_multiplayer": args.local_multiplayer,
               "wake_inactive": wake_inactive, "wake_count": 0,
               "check_background": args.check_background, "deactivated_at": None,
               "inactive_clock_gain": 0}

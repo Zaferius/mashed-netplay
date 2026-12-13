@@ -8,7 +8,12 @@ enum {
     HEADER_SIZE = 16, INPUT_SIZE = HEADER_SIZE + 16, SETUP_SIZE = HEADER_SIZE + 8 + 2 * MFL_NETPLAY_CARS,
     CAR_WORDS = 19, RESULT_WORDS = 8 + 2 * MFL_NETPLAY_CARS,
     BODY_WORDS = 6 + MFL_PART_WORDS,
-    FRAME_BASE = HEADER_SIZE + 4 * (13 + MFL_NETPLAY_CARS * (CAR_WORDS + BODY_WORDS + 2) + RESULT_WORDS
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    APPEARANCE_SIZE = 26 * MFL_NETPLAY_CARS + 8,
+#else
+    APPEARANCE_SIZE = 0,
+#endif
+    FRAME_BASE = HEADER_SIZE + APPEARANCE_SIZE + 4 * (13 + MFL_NETPLAY_CARS * (CAR_WORDS + BODY_WORDS + 2) + RESULT_WORDS
                                     + 2 * MFL_PATH_SLOTS + MFL_SPLINE_HAZARDS
                                     + 5 * MFL_NETPLAY_CARS + MFL_MATRIX_COMPONENTS + 3),
     PICKUP_SIZE = 24, ROTATING_SIZE = 4 * (MFL_ROTATING_MATRICES * MFL_MATRIX_COMPONENTS + 1),
@@ -17,7 +22,7 @@ enum {
     PROJECTILE_RECORD = EFFECT_RECORD + 12, ROCKET_RECORD = PROJECTILE_RECORD + 4,
     IMPACT_RECORD = 4 * (8 + MFL_MATRIX_COMPONENTS),
     FRAME_SIZE = FRAME_BASE + MFL_MAX_PICKUPS * PICKUP_SIZE + ROTATING_SIZE + MFL_NETPLAY_CARS * EQUIPPED_MODEL_SIZE,
-    MAX_PENDING = 32, INPUT_BUTTONS = MFL_INPUT_FIRE | MFL_INPUT_DROP | MFL_INPUT_TAUNT,
+    MAX_PENDING = 48, INPUT_BUTTONS = MFL_INPUT_FIRE | MFL_INPUT_DROP | MFL_INPUT_TAUNT,
     MAX_AGE_MS = 250
 };
 
@@ -34,6 +39,47 @@ static uint32_t get_word(const unsigned char *at)
     return ((uint32_t)at[0] << 24) | ((uint32_t)at[1] << 16) |
            ((uint32_t)at[2] << 8) | at[3];
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void write_short(unsigned char **cursor, unsigned int value)
+{
+    unsigned char *at = *cursor;
+    at[0] = (unsigned char)(value >> 8);
+    at[1] = (unsigned char)value;
+    *cursor += 2;
+}
+
+static unsigned int read_short(const unsigned char **cursor)
+{
+    const unsigned char *at = *cursor;
+    *cursor += 2;
+    return ((unsigned int)at[0] << 8) | at[1];
+}
+
+static unsigned int encode_angle(float angle)
+{
+    /* 1/64 degree, biased to an unsigned value. */
+    if (!(angle >= -360.0f))
+        angle = -360.0f;
+    if (angle > 360.0f)
+        angle = 360.0f;
+    return (unsigned int)(angle * 64.0f + 32768.5f);
+}
+
+static float decode_angle(const unsigned char **cursor)
+{
+    return ((int)read_short(cursor) - 32768) * (1.0f / 64.0f);
+}
+
+static unsigned int encode_light(float light)
+{
+    if (!(light > 0.0f))
+        return 0;
+    if (light >= 1.0f)
+        return 65535;
+    return (unsigned int)(light * 65535.0f + 0.5f);
+}
+#endif
 
 static void write_float(unsigned char **cursor, float value)
 {
@@ -263,6 +309,23 @@ static int write_frame(unsigned char *at, const MflNetplayFrame *frame)
     for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
         write_float(&at, frame->camera_pose[axis]);
     write_float(&at, frame->camera_fov);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        const struct MflNetplayVehicleAppearance *appearance = &frame->appearance[slot];
+        for (axis = 0; axis < 4; ++axis) {
+            write_short(&at, encode_angle(appearance->spin[axis]));
+            write_short(&at, encode_angle(appearance->steering[axis]));
+        }
+        write_short(&at, encode_light(appearance->light_factor));
+        write_short(&at, encode_light(appearance->size_factor));
+    }
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot)
+        for (axis = 0; axis < 3; ++axis)
+            write_short(&at, encode_angle(frame->gun_angles[slot][axis]));
+    put_word(at, frame->presentation);
+    put_word(at + 4, frame->weapon_visual_mask);
+    at += 8;
+#endif
     if (frame->props[1] >> MFL_DRUMS)
         return 0;
     put_word(at, frame->props[0]);
@@ -424,6 +487,25 @@ static int read_frame(const unsigned char *at, int length, MflNetplayFrame *fram
             return 0;
     if (!read_float(&at, &decoded.camera_fov) || !valid_motion(&decoded))
         return 0;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        struct MflNetplayVehicleAppearance *appearance = &decoded.appearance[slot];
+        for (axis = 0; axis < 4; ++axis) {
+            appearance->spin[axis] = decode_angle(&at);
+            appearance->steering[axis] = decode_angle(&at);
+        }
+        appearance->light_factor = read_short(&at) * (1.0f / 65535.0f);
+        appearance->size_factor = read_short(&at) * (1.0f / 65535.0f);
+    }
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot)
+        for (axis = 0; axis < 3; ++axis)
+            decoded.gun_angles[slot][axis] = decode_angle(&at);
+    decoded.presentation = get_word(at);
+    decoded.weapon_visual_mask = get_word(at + 4);
+    if ((decoded.presentation & ~0xffffu) || decoded.weapon_visual_mask >= (1u << MFL_NETPLAY_CARS))
+        return 0;
+    at += 8;
+#endif
     decoded.props[0] = get_word(at);
     decoded.props[1] = get_word(at + 4);
     if (decoded.props[1] >> MFL_DRUMS)
@@ -481,6 +563,250 @@ typedef struct {
         MflNetplayProp prop[MFL_EFFECT_PAGE_SLOTS];
     } records;
 } EffectBank;
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+enum { WORLD_STRIDE = 56, FLAME_STRIDE = 20, WEAPON_VISUAL_BASE = 100 };
+typedef struct {
+    uint32_t sequence, round, tick, course, time, mask;
+    MflNetplayWorldObject records[MFL_EFFECT_PAGE_SLOTS];
+} WorldPage;
+
+typedef struct {
+    uint32_t sequence, round, tick, course, time;
+    MflNetplayWeaponVisual visual;
+} WeaponPage;
+
+static WorldPage world_pages[MFL_WORLD_BANKS];
+static WeaponPage weapon_pages[MFL_NETPLAY_CARS];
+
+static void send_world_pages(SOCKET sock, unsigned char *packet, const MflNetplayFrame *frame)
+{
+    int bank, slot, axis, sent = 0, i;
+    memcpy(packet, "MFWJ", 4);
+    for (i = 0; i < MFL_WORLD_BANKS && sent < 3; ++i) {
+        unsigned char *at = packet + EFFECT_HEADER;
+        unsigned int mask;
+        bank = (frame->tick + i) % MFL_WORLD_BANKS;
+        mask = frame->world_mask[bank];
+        if (!mask)
+            continue;
+        put_word(packet + HEADER_SIZE + 12, (unsigned int)bank << 16 | mask);
+        for (slot = 0; slot < MFL_EFFECT_PAGE_SLOTS; ++slot) {
+            const MflNetplayWorldObject *object;
+            if (!(mask & (1u << slot)))
+                continue;
+            object = &frame->world[bank * MFL_EFFECT_PAGE_SLOTS + slot];
+            put_word(at, object->label);
+            put_word(at + 4, object->visible);
+            at += 8;
+            for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
+                write_float(&at, object->pose[axis]);
+        }
+        send(sock, (const char *)packet, (int)(at - packet), 0);
+        ++sent;
+    }
+}
+
+static void receive_world_page(const unsigned char *packet, int size, uint32_t epoch)
+{
+    const unsigned char *at = packet + EFFECT_HEADER;
+    WorldPage page = {0};
+    unsigned int key = get_word(packet + 28), bank = key >> 16;
+    int count = 0, slot, axis;
+    page.mask = key & 65535u;
+    page.sequence = get_word(packet + 8);
+    page.time = get_word(packet + 12);
+    page.round = get_word(packet + 16);
+    page.tick = get_word(packet + 20);
+    page.course = get_word(packet + 24);
+    if (!epoch || get_word(packet + 4) != epoch || bank >= MFL_WORLD_BANKS || !page.round ||
+        !page.mask || page.course >= 40 || (bank == MFL_WORLD_BANKS - 1 && page.mask > 255u) ||
+        GetTickCount() - page.time >= MAX_AGE_MS ||
+        (world_pages[bank].round &&
+         page.sequence - world_pages[bank].sequence >= UINT32_C(0x80000000)))
+        return;
+    for (slot = 0; slot < MFL_EFFECT_PAGE_SLOTS; ++slot)
+        count += !!(page.mask & (1u << slot));
+    if (size != EFFECT_HEADER + count * WORLD_STRIDE)
+        return;
+    for (slot = 0; slot < MFL_EFFECT_PAGE_SLOTS; ++slot) {
+        MflNetplayWorldObject *object = &page.records[slot];
+        if (!(page.mask & (1u << slot)))
+            continue;
+        object->label = get_word(at);
+        object->visible = get_word(at + 4);
+        at += 8;
+        if (!object->label || object->visible > 1)
+            return;
+        for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis) {
+            float limit = axis < 9 ? 32.0f : 100000.0f;
+            if (!read_float(&at, &object->pose[axis]) ||
+                object->pose[axis] < -limit || object->pose[axis] > limit)
+                return;
+        }
+    }
+    world_pages[bank] = page;
+}
+
+static void send_weapon_pages(SOCKET sock, unsigned char *packet, const MflNetplayFrame *frame)
+{
+    unsigned int slot, i;
+    int axis;
+    memcpy(packet, "MFWV", 4);
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        const MflNetplayWeaponVisual *visual = &frame->weapon_visual[slot];
+        unsigned char *at = packet + EFFECT_HEADER;
+        if (!(frame->weapon_visual_mask & (1u << slot)))
+            continue;
+        put_word(packet + HEADER_SIZE + 12, slot << 16 | visual->count);
+        put_word(at, visual->laser);
+        memcpy(at + 4, visual->colour, 4);
+        at += 8;
+        for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
+            write_float(&at, visual->laser_pose[axis]);
+        for (axis = 0; axis < 3; ++axis)
+            write_float(&at, visual->glow_position[axis]);
+        for (i = 0; i < visual->count; ++i) {
+            const MflNetplayFlame *flame = &visual->flames[i];
+            for (axis = 0; axis < 3; ++axis)
+                write_float(&at, flame->position[axis]);
+            write_float(&at, flame->age);
+            write_float(&at, flame->angle);
+        }
+        send(sock, (const char *)packet, (int)(at - packet), 0);
+    }
+}
+
+static void receive_weapon_page(const unsigned char *packet, int size, uint32_t epoch)
+{
+    const unsigned char *at = packet + EFFECT_HEADER;
+    WeaponPage page = {0};
+    unsigned int key = get_word(packet + 28), seat = key >> 16, i;
+    int axis;
+    page.sequence = get_word(packet + 8);
+    page.time = get_word(packet + 12);
+    page.round = get_word(packet + 16);
+    page.tick = get_word(packet + 20);
+    page.course = get_word(packet + 24);
+    page.visual.count = key & 65535u;
+    if (!epoch || get_word(packet + 4) != epoch || seat >= MFL_NETPLAY_CARS || !page.round ||
+        page.course >= 40 || page.visual.count > MFL_FLAME_PARTICLES ||
+        size != WEAPON_VISUAL_BASE + (int)page.visual.count * FLAME_STRIDE ||
+        GetTickCount() - page.time >= MAX_AGE_MS ||
+        (weapon_pages[seat].round &&
+         page.sequence - weapon_pages[seat].sequence >= UINT32_C(0x80000000)))
+        return;
+    page.visual.laser = get_word(at);
+    memcpy(page.visual.colour, at + 4, 4);
+    at += 8;
+    if (page.visual.laser > 2 || (!page.visual.laser && !page.visual.count))
+        return;
+    for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
+        if (!read_float(&at, &page.visual.laser_pose[axis]) ||
+            page.visual.laser_pose[axis] < -100000.0f || page.visual.laser_pose[axis] > 100000.0f)
+            return;
+    for (axis = 0; axis < 3; ++axis)
+        if (!read_float(&at, &page.visual.glow_position[axis]) ||
+            !valid_pose_component(axis + 9, page.visual.glow_position[axis]))
+            return;
+    for (i = 0; i < page.visual.count; ++i) {
+        MflNetplayFlame *flame = &page.visual.flames[i];
+        for (axis = 0; axis < 3; ++axis)
+            if (!read_float(&at, &flame->position[axis]) || !valid_pose_component(axis + 9, flame->position[axis]))
+                return;
+        if (!read_float(&at, &flame->age) || flame->age < 0 || flame->age > 1 ||
+            !read_float(&at, &flame->angle) || flame->angle < -3600 || flame->angle > 3600)
+            return;
+    }
+    weapon_pages[seat] = page;
+}
+
+typedef struct {
+    uint32_t sequence, time, round, tick, course;
+    MflNetplayAirstrike slots[MFL_NETPLAY_CARS];
+} AirstrikePage;
+
+static AirstrikePage airstrike_page;
+enum { AIRSTRIKE_SIZE = EFFECT_HEADER + MFL_NETPLAY_CARS * (16 + 4 * MFL_MATRIX_COMPONENTS) };
+
+static void send_airstrike_page(SOCKET socket_handle, unsigned char *packet, const MflNetplayFrame *frame)
+{
+    unsigned char *at = packet + EFFECT_HEADER;
+    int slot, axis;
+    memcpy(packet, "MFAS", 4);
+    put_word(packet + 28, 15);
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        const MflNetplayAirstrike *v = &frame->airstrike[slot];
+        put_word(at, v->flags);
+        at += 4;
+        write_float(&at, v->x);
+        write_float(&at, v->y);
+        write_float(&at, v->hover);
+        for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
+            write_float(&at, v->missile_pose[axis]);
+    }
+    send(socket_handle, (const char *)packet, AIRSTRIKE_SIZE, 0);
+}
+
+static void receive_airstrike_page(const unsigned char *packet, int size, uint32_t epoch)
+{
+    AirstrikePage page;
+    const unsigned char *at = packet + EFFECT_HEADER;
+    int slot, axis;
+    if (size != AIRSTRIKE_SIZE || !epoch || get_word(packet + 4) != epoch || get_word(packet + 28) != 15)
+        return;
+    page.sequence = get_word(packet + 8);
+    page.time = get_word(packet + 12);
+    page.round = get_word(packet + 16);
+    page.tick = get_word(packet + 20);
+    page.course = get_word(packet + 24);
+    if (!page.round || page.course >= 40 || GetTickCount() - page.time >= MAX_AGE_MS ||
+        (airstrike_page.round && page.round == airstrike_page.round &&
+         page.sequence - airstrike_page.sequence >= UINT32_C(0x80000000)))
+        return;
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        MflNetplayAirstrike *v = &page.slots[slot];
+        v->flags = get_word(at);
+        at += 4;
+        if (v->flags > 15 || !read_float(&at, &v->x) || !read_float(&at, &v->y) ||
+            !read_float(&at, &v->hover) || v->x < 0 || v->x > 1 || v->y < 0 || v->y > 1 ||
+            v->hover < 0 || v->hover > 0.9f)
+            return;
+        for (axis = 0; axis < MFL_MATRIX_COMPONENTS; ++axis)
+            if (!read_float(&at, &v->missile_pose[axis]) || !valid_pose_component(axis, v->missile_pose[axis]))
+                return;
+    }
+    airstrike_page = page;
+}
+
+static void merge_scene_pages(MflNetplayFrame *frame, uint32_t sequence)
+{
+    unsigned int now = GetTickCount();
+    int bank, slot;
+    if (frame->phase == 6 && airstrike_page.round == frame->round && airstrike_page.course == frame->course &&
+        frame->tick - airstrike_page.tick <= 12 && sequence - airstrike_page.sequence < UINT32_C(0x80000000) &&
+        now - airstrike_page.time < MAX_AGE_MS)
+        memcpy(frame->airstrike, airstrike_page.slots, sizeof frame->airstrike);
+    for (bank = 0; bank < MFL_WORLD_BANKS; ++bank) {
+        const WorldPage *page = &world_pages[bank];
+        if (page->round != frame->round || page->course != frame->course || page->tick > frame->tick ||
+            sequence - page->sequence >= UINT32_C(0x80000000) || now - page->time >= MAX_AGE_MS)
+            continue;
+        frame->world_mask[bank] = page->mask;
+        for (slot = 0; slot < MFL_EFFECT_PAGE_SLOTS; ++slot)
+            if (page->mask & (1u << slot))
+                frame->world[bank * MFL_EFFECT_PAGE_SLOTS + slot] = page->records[slot];
+    }
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        const WeaponPage *page = &weapon_pages[slot];
+        if (!(frame->weapon_visual_mask & (1u << slot)) || page->round != frame->round ||
+            page->course != frame->course || page->tick > frame->tick || frame->tick - page->tick > 8 ||
+            sequence - page->sequence >= UINT32_C(0x80000000) || now - page->time >= MAX_AGE_MS)
+            continue;
+        frame->weapon_visual[slot] = page->visual;
+    }
+}
+#endif
 
 static int valid_slick(const MflNetplaySlick *slick)
 {
@@ -732,6 +1058,68 @@ static int valid_impact(const MflNetplayImpact *impact, uint32_t tick)
     for (i = 0; i < 3; ++i)
         if (!valid_pose_component(9 + i, impact->position[i]))
             return 0;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    if (impact->kind == MFL_FX_WRECK_FIRE) {
+        if (!(impact->smoke_scale >= 0.8f && impact->smoke_scale <= 1.0f) ||
+            (impact->mark_scale != 0 && !(impact->mark_scale >= 0.4f && impact->mark_scale <= 0.6f)))
+            return 0;
+        for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
+            if (impact->mark_scale ? !valid_pose_component(i, impact->surface_pose[i]) : impact->surface_pose[i] != 0)
+                return 0;
+        return 1;
+    }
+    if (impact->kind == MFL_FX_WRECK_PART_FIRE) {
+        float car = impact->wreck_parts.car;
+        float first = impact->wreck_parts.first_part;
+        if (!(car >= 0 && car < MFL_NETPLAY_CARS) || (int)car != car ||
+            (first != MFL_WRECK_FRONT_PART && first != MFL_WRECK_REAR_PART))
+            return 0;
+        for (i = 0; i < MFL_WRECK_PARTS; ++i) {
+            float scale = impact->wreck_parts.scale[i];
+            if (scale != 0 && !(scale >= 0.4f && scale <= 0.8f))
+                return 0;
+        }
+        return 1;
+    }
+    if (impact->kind == MFL_FX_TYRE_SMOKE) {
+        const float *data = &impact->tyre.colour_low;
+        if (!(data[0] >= 0 && data[0] <= 65535 && data[1] >= 0 && data[1] <= 65535) ||
+            !(impact->tyre.flags >= 0 && impact->tyre.flags <= 65535) ||
+            !(impact->tyre.particle_kind >= 0 && impact->tyre.particle_kind <= 255) ||
+            !(impact->tyre.life > 0 && impact->tyre.life <= 60))
+            return 0;
+        for (i = 2; i <= 9; ++i)
+            if (!(data[i] >= -1000 && data[i] <= 1000))
+                return 0;
+        return impact->tyre.extra >= -1000 && impact->tyre.extra <= 1000;
+    }
+    if (impact->kind == MFL_FX_GROUND_FIRE || impact->kind == MFL_FX_SHOTGUN_HIT) {
+        if ((impact->kind == MFL_FX_GROUND_FIRE &&
+             !(impact->mark_scale > 0 && impact->mark_scale <= 8)) || impact->smoke_scale != 0)
+            return 0;
+        for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
+            if (!valid_pose_component(i, impact->surface_pose[i]))
+                return 0;
+        return 1;
+    }
+    if (impact->kind == MFL_FX_WEAPON_SPARK)
+        return impact->smoke_scale > 0 && impact->smoke_scale <= 32;
+    if (impact->kind == MFL_FX_SHOTGUN_FLASH)
+        return impact->smoke_scale > 0 && impact->smoke_scale <= 4;
+    if (impact->kind == MFL_FX_SHELL_EJECTION) {
+        for (i = 0; i < 3; ++i)
+            if (impact->surface_pose[i] < -2 || impact->surface_pose[i] > 2)
+                return 0;
+        return 1;
+    }
+    if (impact->kind == MFL_FX_CAR_FIRE)
+        return impact->smoke_scale > 0 && impact->smoke_scale <= 32 &&
+               impact->mark_scale > 0 && impact->mark_scale <= 4 &&
+               impact->surface_pose[0] >= 0 && impact->surface_pose[0] < MFL_NETPLAY_CARS &&
+               (int)impact->surface_pose[0] == impact->surface_pose[0] &&
+               impact->surface_pose[1] >= 0 && impact->surface_pose[1] <= 7 &&
+               (int)impact->surface_pose[1] == impact->surface_pose[1];
+#endif
     if (impact->kind != MFL_FX_MORTAR) {
         int sparks = impact->kind == MFL_FX_ROCKET;
         for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
@@ -887,6 +1275,64 @@ static int read_setup(const unsigned char *at, MflRaceSetup *setup)
     return 1;
 }
 
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static SOCKET room_socket = INVALID_SOCKET;
+static unsigned int room_generation;
+static unsigned short room_port;
+static unsigned char room_slot;
+
+/* A lobby owns its bound loopback port until it closes. A new race on that
+   socket starts with fresh sequence numbers, effects and peer state. */
+__declspec(dllexport) int __cdecl mfl_race_link_room_v25(int slot, unsigned short bridge)
+{
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (slot < 0) {
+        if (room_socket != INVALID_SOCKET) {
+            closesocket(room_socket);
+            WSACleanup();
+        }
+        room_socket = INVALID_SOCKET;
+        room_port = room_slot = 0;
+        ++room_generation;
+        return 0;
+    }
+    if (!slot) {
+        WSADATA winsock;
+        u_long nonblocking = 1;
+        int exclusive = 1, size = sizeof address;
+        if (room_socket != INVALID_SOCKET)
+            return room_port;
+        if (WSAStartup(MAKEWORD(2, 2), &winsock) != 0)
+            return 0;
+        room_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (room_socket == INVALID_SOCKET) {
+            WSACleanup();
+            return 0;
+        }
+        if (setsockopt(room_socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                       (const char *)&exclusive, sizeof exclusive) != 0 ||
+            ioctlsocket(room_socket, FIONBIO, &nonblocking) != 0 ||
+            bind(room_socket, (const struct sockaddr *)&address, sizeof address) != 0 ||
+            getsockname(room_socket, (struct sockaddr *)&address, &size) != 0)
+            return mfl_race_link_room_v25(-1, 0);
+        room_port = ntohs(address.sin_port);
+        return room_port;
+    }
+    if (slot > MFL_NETPLAY_CARS || !bridge || bridge == room_port || room_socket == INVALID_SOCKET)
+        return 0;
+    address.sin_port = htons(bridge);
+    if (connect(room_socket, (const struct sockaddr *)&address, sizeof address) != 0)
+        return 0;
+    /* Keep a setup sent by the host after the guest joined the new roster.
+       Epoch and setup validation reject previous-race traffic. */
+    room_slot = (unsigned char)slot;
+    ++room_generation;
+    return 1;
+}
+#endif
+
 static SOCKET open_peer(unsigned short local, unsigned short peer)
 {
     WSADATA winsock;
@@ -940,6 +1386,7 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
     static uint32_t send_sequence, recv_sequence[MFL_NETPLAY_CARS], epoch, peer_epoch[MFL_NETPLAY_CARS];
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
     static unsigned char local_slot;
+    static unsigned int used_generation;
 #endif
     static EffectBank effect_banks[EFFECT_KINDS][MFL_OIL_BANKS];
     static ImpactPage impact_page;
@@ -960,6 +1407,25 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
     if (setup ? (frame || controls || (sending && !mfl_setup_valid(setup)))
               : (type ? (!frame || controls) : (!controls || frame)))
         return -1;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    if (local == room_port && room_slot != 0) {
+        if (used_generation != room_generation) {
+            used_generation = room_generation;
+            socket_handle = room_socket;
+            local_slot = room_slot;
+            send_sequence = 0;
+            memset(recv_sequence, 0, sizeof recv_sequence);
+            memset(peer_epoch, 0, sizeof peer_epoch);
+            memset(effect_banks, 0, sizeof effect_banks);
+            memset(&impact_page, 0, sizeof impact_page);
+            memset(world_pages, 0, sizeof world_pages);
+            memset(weapon_pages, 0, sizeof weapon_pages);
+            memset(&airstrike_page, 0, sizeof airstrike_page);
+            epoch = (now ^ GetCurrentProcessId() ^ room_generation) | 1u;
+            opened = 1;
+        }
+    }
+#endif
     if (!opened) {
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
         char slot[2];
@@ -989,6 +1455,10 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
                 return -1;
         } else {
             put_word(packet + HEADER_SIZE, (uint32_t)(controls->sample.steering + 255));
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            packet[16] = (unsigned char)(controls->aim_x + 127);
+            packet[17] = (unsigned char)(controls->aim_y + 127);
+#endif
             packet[20] = (unsigned char)controls->sample.throttle;
             packet[21] = (unsigned char)controls->sample.brake;
             packet[22] = (unsigned char)controls->sample.buttons;
@@ -1002,6 +1472,17 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
 #endif
         if (send(socket_handle, (const char *)packet, length, 0) != length)
             return 0;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (type && !setup) {
+            put_word(packet + 16, frame->round);
+            put_word(packet + 20, frame->tick);
+            put_word(packet + 24, frame->course);
+            send_weapon_pages(socket_handle, packet, frame);
+            send_world_pages(socket_handle, packet, frame);
+            if (frame->airstrike_enabled)
+                send_airstrike_page(socket_handle, packet, frame);
+        }
+#endif
         if (type && !setup && !frame->omit_oil && (frame->oil_active[0] || frame->oil_active[1]))
             send_effect_banks(socket_handle, packet, frame, EFFECT_OIL);
         if (type && !setup && !frame->omit_mortar && frame->mortar_active)
@@ -1027,6 +1508,20 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
             break;
         }
         if (type && !setup && size >= EFFECT_HEADER) {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            if (!memcmp(packet, "MFAS", 4)) {
+                receive_airstrike_page(packet, size, peer_epoch[0]);
+                continue;
+            }
+            if (!memcmp(packet, "MFWJ", 4)) {
+                receive_world_page(packet, size, peer_epoch[0]);
+                continue;
+            }
+            if (!memcmp(packet, "MFWV", 4)) {
+                receive_weapon_page(packet, size, peer_epoch[0]);
+                continue;
+            }
+#endif
             if (!memcmp(packet, effect_magic[EFFECT_OIL], 4)) {
                 receive_effect_bank(effect_banks[EFFECT_OIL], packet, size, peer_epoch[0], EFFECT_OIL);
                 continue;
@@ -1074,9 +1569,18 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
                 continue;
         } else {
             steering = get_word(packet + HEADER_SIZE);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            steering &= 65535u;
+            if (packet[16] > 254 || packet[17] > 254)
+                continue;
+#endif
             if (steering > 510 || (packet[22] & ~INPUT_BUTTONS) || packet[23] > 1 ||
                 (packet[23] && (!get_word(packet + 24) || !get_word(packet + 28))))
                 continue;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            input->aim_x = (int)packet[16] - 127;
+            input->aim_y = (int)packet[17] - 127;
+#endif
             input->sample.steering = (int)steering - 255;
             input->sample.throttle = packet[20];
             input->sample.brake = packet[21];
@@ -1099,6 +1603,9 @@ __declspec(dllexport) int __cdecl MFL_RACE_LINK_FUNCTION(int role, unsigned shor
         merge_effect_banks(frame, effect_banks[EFFECT_ROCKET], recv_sequence[0], EFFECT_ROCKET);
         merge_effect_banks(frame, effect_banks[EFFECT_PROP], recv_sequence[0], EFFECT_PROP);
         merge_impacts(frame, &impact_page, recv_sequence[0]);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        merge_scene_pages(frame, recv_sequence[0]);
+#endif
     }
     return accepted;
 }

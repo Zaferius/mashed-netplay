@@ -1,4 +1,9 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "race_link.h"
+extern int mfl_netplay_marker_state(int slot, int shift, int current);
+#endif
 /*0040fdb0*/ extern int get_player_count();
 /*0040fe20*/ extern int __cdecl race_setup_slot_used(undefined4 p0);
 /*00415370*/ extern undefined __cdecl hud_player_marker_position_calc_with_facing(void *p0, void *p1, undefined4 p2, undefined4 p3, undefined4 p4, undefined4 p5, void *p6, void *p7, undefined4 p8, undefined4 p9, void *p10);
@@ -156,9 +161,13 @@ void hud_player_markers_update(undefined4 marker_context)
       /* Slot has a controller. Braking car with no flags set: brake markers (parts 0x39/0x3a), then
          a fading copy loop of 4 passes (inferred) */
       if (CONTROLLER_NONE < slot->controller) {
+        int braking = g_player_inputs[slot->controller].brake != 0;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        braking = mfl_netplay_marker_state(player_index, MFL_BRAKE_SHIFT, braking);
+#endif
         vehicle_get_flags_10(player_index,0,&frame.vehicle_flag_a);
         vehicle_get_flag_400(player_index,&frame.vehicle_flag_400);
-        if (((g_player_inputs[slot->controller].brake != 0) && (frame.vehicle_flag_a == 0)) && (frame.vehicle_flag_400 == 0)
+        if (((braking != 0) && (frame.vehicle_flag_a == 0)) && (frame.vehicle_flag_400 == 0)
            ) {
           result = vehicle_part_frame(player_index,0x39);
           if (result != 0) {

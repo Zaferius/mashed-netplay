@@ -1,4 +1,8 @@
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_netplay_tyre_smoke(const void *particle);
+#endif
 /*004980c0*/ extern int fx_trail_particle_spawn_interpolated();
 /*0049f850*/ extern undefined fx_dust_particle_spawn(float *p1, undefined4 *p2, int p3, float p4, undefined4 p5, undefined4 p6);
 /*005dd36c*/ extern float k_f_0_4;
@@ -134,6 +138,9 @@ void __cdecl fx_particle_spawn_from_style(float *style_inst)
   frame.vel_y = (float)((double)k_f_1_3 - rnd);
   rnd = (double)rp_random_float_range(0xbf800000,0x3f800000);
   frame.vel_z = (float)(rnd * (double)k_f_0_85 + (double)frame.vel_z);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+  mfl_netplay_tyre_smoke(&frame);
+#endif
   fx_trail_particle_spawn_interpolated(&frame.spawn_pos_x,0,0,0);
   if (*(int *)&style_inst[9] != 0) {
     fx_dust_particle_spawn(style_inst + 10,*(undefined4 **)&style_inst[6],*(int *)&style_inst[7],brightness * k_f_0_4,*(undefined4 *)&style_inst[2],*(undefined4 *)&style_inst[1]);

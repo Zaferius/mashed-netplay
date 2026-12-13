@@ -1,5 +1,9 @@
 #include "mfl_tier2.h"
 #include "mfl_fix.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "mfl_online_menu.h"
+extern void mfl_netplay_restore_race_camera(void);
+#endif
 /*00403930*/ extern int hud_flash_text_overlay();
 /*00404c90*/ extern int viewport_set_view_window_game_mode_9();
 /*0040f810*/ extern undefined __cdecl camera_save(struct RwCamera *p0);
@@ -133,6 +137,11 @@ float mfl_widescreen_2d_width_k(void)
     return 1.0f;
   k = mfl_widescreen_fov_factor() / 0.75f;
   return k < 1.0f ? k : 1.0f;
+}
+
+float mfl_widescreen_2d_x_scale(void)
+{
+  return RwIm2DRenderPrimitive == mfl_ws2d_primitive_w ? mfl_ws2d_k : 1.0f;
 }
 
 /* a page background inside a squeezed pass (all Im2D): on 1 = drawn unsqueezed, full width (stretched); on 0 = the squeeze back.
@@ -375,6 +384,9 @@ undefined4 app_state_menu_render(void)
       course_race_start();
       cam = (RwCamera *)get_viewport_camera(0);
       course_camera_add_to_collision_world(cam);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+      mfl_netplay_restore_race_camera();
+#endif
       viewport_cam = get_viewport_camera(0);
       last_result = RwCameraBeginUpdate(viewport_cam);
       if (last_result != 0) {
@@ -398,6 +410,9 @@ undefined4 app_state_menu_render(void)
         RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,(void *)0x0);
         hud_render_by_event_and_mode();
         hud_labels_render_all();
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        mfl_online_draw_race_notice();
+#endif
         RwRenderStateSet(rwRENDERSTATEZTESTENABLE,(void *)0x1);
         RwRenderStateSet(rwRENDERSTATEZWRITEENABLE,(void *)0x1);
         viewport_cam = car_get_car_6c2944();
@@ -495,6 +510,10 @@ end_camera_update:
       last_result = RwCameraBeginUpdate(viewport_cam);
       if (last_result != 0) {
         frontend_draw();
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (g_app_state == APP_STATE_RACE_START)
+          mfl_online_draw_race_notice();
+#endif
         viewport_cam = get_viewport_camera(0);
         RwCameraEndUpdate(viewport_cam);
       }

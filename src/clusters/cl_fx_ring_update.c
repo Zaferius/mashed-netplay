@@ -51,7 +51,11 @@ extern char LAB_00499120[];
 /* "updates the 256 entry fx marker ring filled by fx_ring_add_point: finds the 4 nearest points to
    the camera and emits particles from them" */
 
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void fx_ring_tick(int register_contacts)
+#else
 void fx_ring_update(void)
+#endif
 
 {
   float fbits1;
@@ -302,7 +306,11 @@ void fx_ring_update(void)
           }
         }
       }
-      if (frame.emitter_flag != 0) {
+      if (frame.emitter_flag != 0
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+          && register_contacts
+#endif
+      ) {
         frame.trig_sphere_x = point->x;
         frame.trig_sphere_y = point->y;
         frame.trig_sphere_z = point->z;
@@ -336,4 +344,16 @@ void fx_ring_update(void)
   } while (frame.slot_index < 4);
   return;
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+void fx_ring_update(void)
+{
+  fx_ring_tick(1);
+}
+
+void mfl_fx_ring_update_visual(void)
+{
+  fx_ring_tick(0);
+}
+#endif
 

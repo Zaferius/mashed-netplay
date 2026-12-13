@@ -2,6 +2,90 @@
 #include "mfl_fix.h"
 #include "player2_input.h"
 #include "race_link.h"
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include <math.h>
+extern void mfl_capture_weapon_flames(int slot, MflNetplayWeaponVisual *visual);
+extern void mfl_capture_weapon_laser(int slot, MflNetplayWeaponVisual *visual);
+extern void mfl_present_weapon_flames(int slot, const MflNetplayWeaponVisual *visual);
+extern void mfl_present_weapon_laser_glows(const MflNetplayWeaponVisual *visual);
+extern void mfl_draw_weapon_laser(int slot, const MflNetplayWeaponVisual *visual);
+extern void mfl_start_flashbang_visual(const float *position), mfl_present_flashbang_visuals(void);
+extern void mfl_draw_cup_point_winner(int slot);
+extern void hud_labels_age_and_fade(unsigned int step);
+extern void hud_pickup_icons_update_render(void);
+extern void trail_set_param(int slot, int icon, int visible);
+extern void fx_trail_particle_spawn_interpolated(void *particle, float t, float extra, int source);
+extern void matrix_interpolate_rotation_translation(RwMatrix *, RwMatrix *, RwMatrix *, float, float);
+extern RwMatrix *RwMatrixUpdate(RwMatrix *matrix);
+extern char *rwp_owner_object_get(RpAtomic *atomic);
+extern RwMatrix *rwp_object_get_matrix(int index);
+extern RwCamera *get_viewport_camera(int index);
+extern int rwp_object_get_type(int index);
+extern void rwp_object_activate(int index, const RwV3d *force, const RwV3d *point);
+extern RwpObjectDesc g_rwp_objects[32];
+extern RpGeometry *RpGeometryForAllMaterials(RpGeometry *geometry, RpMaterialCallBack callback, void *data);
+extern void course_object_atomic_register_cb_473d50(float *hit_pos, char *collider);
+extern void car_damage_smoke_update(void), fx_trail_batches_update(void), trail_render(void);
+extern int car_is_active(int car);
+extern int menu_markers_enabled_for_event(void);
+extern void hud_player_markers_update(RwMatrix *camera);
+extern void mfl_capture_airstrikes(MflNetplayFrame *frame), mfl_present_airstrikes(const MflNetplayFrame *frame);
+extern void fx_explosion_spawn(int car, int part, float size, float alpha);
+extern float *vehicle_part_ltm(int car, int part);
+extern void fx_ring_add_point(float *position, float scale);
+extern void weapon_particle_spark_emit(const float *position, float size);
+extern void particles_flush(void *pool);
+extern void fx_emitter_spawn_a_default(const RwV3d *position, const RwV3d *direction, float angle);
+extern void fx_spawn_burst_default_scale(const float *position, int count, const float *velocity,
+                                         const unsigned int *colour, const float *direction, float scale);
+extern unsigned int g_weapon_6a6230;
+extern char g_weapon_6a61f0[];
+extern int g_course_object_count;
+extern RpAtomic *g_rw_6fab78[MFL_RWP_OBJECTS];
+extern unsigned int g_rw_6fa4b0[MFL_RWP_OBJECTS];
+extern char g_car_6af6e4[];
+extern char g_car_6af658[];
+typedef struct { float fade; int reserved, fading_in; } NetplayIconSlot;
+extern NetplayIconSlot g_particles_653168[MFL_NETPLAY_CARS][5];
+static MflNetplayWorldObject world_baseline[MFL_WORLD_OBJECTS];
+static unsigned char world_dirty[MFL_WORLD_OBJECTS];
+static unsigned int marker_bits;
+static unsigned int point_label_serial, point_label_tick, point_label_received;
+static unsigned int point_label_pending;
+unsigned int g_mfl_point_labels, g_mfl_warning_masks, g_mfl_world_moved;
+static const MflNetplayFrame *presenting_markers;
+static int test_weapon_fx;
+static int test_scene;
+static int test_wreck_fire, test_airstrike;
+extern void car_kill(int car);
+unsigned int g_mfl_airstrike_impacts;
+unsigned int g_mfl_wreck_flames, g_mfl_wreck_part_flames;
+float g_mfl_wreck_flame_position[3];
+static const int test_weapons[][MFL_NETPLAY_CARS] = {
+    {WEAPON_MACHINEGUN, WEAPON_FLAMETHROWER, WEAPON_SHOTGUN, WEAPON_FLARE},
+    {WEAPON_MORTAR, WEAPON_MISSILE, WEAPON_MINE, WEAPON_OIL},
+    {WEAPON_DEPTHCHARGE, WEAPON_NONE, WEAPON_NONE, WEAPON_NONE}
+};
+unsigned int g_mfl_world_applied, g_mfl_flames_drawn, g_mfl_lasers_drawn;
+unsigned int g_mfl_test_barrel_label;
+unsigned int g_mfl_render_barrel_label;
+unsigned int g_mfl_gun_turns_drawn;
+
+enum { RENDER_SNAPSHOTS = 8, RENDER_DELAY_TICKS = 2 };
+typedef struct {
+    unsigned int tick, phase, round;
+    float camera_fov, elapsed;
+    float camera[MFL_MATRIX_COMPONENTS];
+    float car[MFL_NETPLAY_CARS][MFL_MATRIX_COMPONENTS];
+    unsigned int spawn[MFL_NETPLAY_CARS];
+} NetplayRenderSample;
+static NetplayRenderSample render_samples[RENDER_SNAPSHOTS];
+static unsigned int render_samples_used, render_clock;
+static double render_tick;
+static float render_step, standings_elapsed;
+unsigned int g_mfl_render_samples, g_mfl_render_blends;
+float g_mfl_render_view_y, g_mfl_render_elapsed;
+#endif
 
 extern int g_race_phase, g_tick_number, g_race_clock_a, game_mode, player_count;
 extern int player_points[4], g_round_8d8b60[4], g_round_8d8b80[4];
@@ -64,12 +148,17 @@ extern void effect_sprite_spawn(int kind, RwMatrix *matrix, const unsigned char 
 extern void particle_pool_find_oldest_or_free(int kind, RwMatrix *matrix, int options);
 extern void fx_spawn_from_matrix_2(RwMatrix *matrix, float scale);
 extern int explosion_decal(const RwV3d *position, float scale);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void mfl_fx_ring_update_visual(void);
+#endif
 extern void particle_pools_update_and_draw(void);
 extern void particle_emitters_update_all(void);
 extern void fx_smoke_particle_spawn_tinted(const float *position, float size, const unsigned char *colour,
                                            float unused, float scale);
 extern void effect_sprites_update_all(void);
 extern void fx_ptank_particles_update(float elapsed);
+extern void fx_ptank_a_lock_and_fill(RwMatrix *camera);
+extern RwMatrix *get_viewport_camera_matrix(int viewport);
 extern RwV3d g_car_62ac68, g_car_62ac74;
 extern RwMatrix *RwMatrixRotate(RwMatrix *matrix, RwV3d *axis, float angle, enum RwOpCombineType op);
 extern RwMatrix *RwMatrixTranslate(RwMatrix *matrix, RwV3d *position, enum RwOpCombineType op);
@@ -164,11 +253,16 @@ extern void intro_banner_start_by_event(void);
 extern void hudpanel_reset_all(void);
 extern void hudpanel_countdown_update(void);
 extern void kc_panel_update(void);
+extern void score_panel_update(void);
 extern struct VehicleRecord g_vehicle_table[4];
 extern int g_player_status[4];
 extern float car_damage[];
 extern void atomic_set_render_flag(char *atomic, int on);
-extern void mfl_vehicle_present_pose(int slot, RwMatrix *matrix);
+extern void mfl_vehicle_present_pose(int slot, RwMatrix *matrix, unsigned int tick);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+extern void car_get_wheel_average(float *out, int car, int wheel);
+extern void mfl_vehicle_present_wheels(const VehicleRecord *vehicle, const float spin[4], const float steering[4]);
+#endif
 extern int mfl_netplay_prepare_client_round(void);
 void mfl_netplay_after_tick(void);
 extern unsigned int timer_ticks(void);
@@ -184,6 +278,8 @@ static int test_delay_ready, next_requested, round_ready;
 static int test_match_exit, drop_match_exit, test_rematch;
 static int test_setup, drop_setup, drop_pickups;
 static unsigned int room_race[4 + MFL_NETPLAY_CARS];
+static unsigned int room_colours[MFL_NETPLAY_CARS];
+static unsigned int room_model_group;
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
 static unsigned int driver_count, driver_slot, setup_acks, round_acks;
 static MflNetplayInput driver_inputs[MFL_NETPLAY_CARS];
@@ -260,20 +356,16 @@ static unsigned short read_port(GetEnvironment read, const char *name)
 
 /* The console supplies a frozen lobby plan to the host game only. Resolve the
    chosen index against the installed game's local Standard Play table. */
-static int read_room_race(GetEnvironment read)
+static int parse_room_race(const char *text, unsigned long length)
 {
     static const unsigned int limits[] = {44, 2, 2, 1, 3, 3
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
         , 3, 3
 #endif
     };
-    char text[20];
-    unsigned long length = read("MFL_NETPLAY_ROOM_RACE", text, sizeof text);
     unsigned int i, cursor = 0;
     if (!length)
         return 0;
-    if (length >= sizeof text)
-        return -1;
     for (i = 0; i < sizeof limits / sizeof limits[0]; ++i) {
         unsigned int value = 0, start = cursor;
         while (cursor < length && text[cursor] >= '0' && text[cursor] <= '9') {
@@ -292,6 +384,55 @@ static int read_room_race(GetEnvironment read)
     return -1;
 }
 
+static int parse_room_colours(const char *text, unsigned long length)
+{
+    unsigned int slot, mask = 0;
+    if (length && length != driver_count)
+        return 0;
+    for (slot = 0; slot < driver_count; ++slot) {
+        unsigned int colour = length ? (unsigned int)(text[slot] - '0') : slot;
+        if (colour >= 6 || (mask & (1u << colour)))
+            return 0;
+        mask |= 1u << colour;
+        room_colours[slot] = colour;
+    }
+
+    return 1;
+}
+
+static int read_room_choices(GetEnvironment read)
+{
+    char text[8];
+    unsigned long length = read("MFL_NETPLAY_ROOM_COLOURS", text, sizeof text);
+    if (!parse_room_colours(text, length))
+        return 0;
+    length = read("MFL_NETPLAY_ROOM_MODEL", text, sizeof text);
+    room_model_group = room_race[0] % 15;
+    if (length) {
+        if (length > 2 || (length == 2 && text[0] != '1') ||
+            text[length - 1] < '0' || text[length - 1] > (length == 2 ? '4' : '9'))
+            return 0;
+        room_model_group = (length == 2 ? 10 : 0) + (unsigned int)(text[length - 1] - '0');
+    }
+    return 1;
+}
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void *room_link;
+typedef int (__cdecl *RoomSocket)(int slot, unsigned short bridge);
+
+int mfl_native_room_socket(int slot, unsigned short bridge)
+{
+    RoomSocket socket_control;
+    if (!room_link && slot >= 0)
+        room_link = mfl_load_backend_dll("mfl_race_link.dll");
+    if (!room_link)
+        return 0;
+    socket_control = (RoomSocket)GetProcAddress(room_link, "mfl_race_link_room_v25");
+    return socket_control ? socket_control(slot, bridge) : 0;
+}
+#endif
+
 int mfl_netplay_enabled(void)
 {
     if (!configured) {
@@ -307,7 +448,7 @@ int mfl_netplay_enabled(void)
         role = value[0] == 'H' ? MFL_NETPLAY_HOST : MFL_NETPLAY_CLIENT;
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
         if (read("MFL_NETPLAY_DRIVERS", value, sizeof value) != 1 ||
-            (value[0] != '3' && value[0] != '4')) {
+            (value[0] < '2' || value[0] > '4')) {
             g_mfl_netplay_status = -1;
             return 0;
         }
@@ -320,10 +461,26 @@ int mfl_netplay_enabled(void)
         }
         driver_slot = (unsigned int)(value[0] - '1');
 #endif
-        room_race_set = role == MFL_NETPLAY_HOST ? read_room_race(read) : 0;
+        if (role == MFL_NETPLAY_HOST) {
+            char race_options[20];
+            unsigned long length = read("MFL_NETPLAY_ROOM_RACE", race_options, sizeof race_options);
+            room_race_set = length < sizeof race_options ? parse_room_race(race_options, length) : -1;
+        }
+        if (room_race_set > 0 && !read_room_choices(read))
+            room_race_set = -1;
         host = read_port(read, "MFL_NETPLAY_HOST_PORT");
         client = read_port(read, "MFL_NETPLAY_CLIENT_PORT");
         test_input = read("MFL_NETPLAY_TEST_INPUT", value, sizeof value) == 1 && value[0] == '1';
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (test_input && read("MFL_NETPLAY_TEST_WEAPON_FX", value, sizeof value) == 1 &&
+            value[0] >= '1' && value[0] <= '3')
+            test_weapon_fx = value[0] - '0';
+        test_scene = test_input && read("MFL_NETPLAY_TEST_SCENE", value, sizeof value) == 1 && value[0] == '1';
+        if (test_input && read("MFL_NETPLAY_TEST_AIRSTRIKE", value, sizeof value) == 1 &&
+            value[0] >= '1' && value[0] <= '4')
+            test_airstrike = value[0] - '0';
+        test_wreck_fire = test_input && read("MFL_NETPLAY_TEST_WRECK_FIRE", value, sizeof value) == 1 && value[0] == '1';
+#endif
 #if !MFL_FIX_DEVELOPER_NETPLAY_GROUP
         shared_keyboard = read("MFL_NETPLAY_SHARED_KEYBOARD", value, sizeof value) == 1 && value[0] == '1';
 #endif
@@ -457,10 +614,14 @@ static unsigned int guest_mask(void)
     return (1u << driver_count) - 2u;
 }
 
+extern int mfl_room_primary_controller(void);
+
 static int configure_group_controllers(void)
 {
     unsigned int slot, controller = 0;
-    int primary = g_player_slots[0].controller;
+    int primary = mfl_room_primary_controller();
+    if (primary < 0)
+        primary = g_player_slots[0].controller;
     if ((unsigned int)primary >= 4)
         return 0;
     for (slot = 1; slot < 4; ++slot) {
@@ -469,12 +630,15 @@ static int configure_group_controllers(void)
                 ++controller;
             g_player_slots[slot].controller = (int)controller++;
             g_player_slots[slot].team = slot;
+            g_player_slots[slot].state = 1;
             race_setup_set_slot_type(slot, 1);
         } else {
             g_player_slots[slot].controller = -1;
+            g_player_slots[slot].state = -1;
             race_setup_set_slot_type(slot, 0);
         }
     }
+    g_player_slots[0].controller = primary;
     g_player_slots[0].team = 0;
     return 1;
 }
@@ -593,7 +757,7 @@ int mfl_netplay_prepare_load(void)
         if (room_race_set) {
             capture_setup(&incoming);
             incoming.index = room_race[0];
-            incoming.model_group = incoming.index % 15;
+            incoming.model_group = room_model_group;
             incoming.powerups = room_race[1];
             incoming.length = room_race[2];
             incoming.markers = room_race[3];
@@ -601,7 +765,7 @@ int mfl_netplay_prepare_load(void)
             for (slot = 0; slot < driver_count; ++slot) {
                 incoming.vehicles[slot] = room_race[4 + slot];
                 /* Use the same native team colours shown on the room's seat cards. */
-                incoming.colours[slot] = slot;
+                incoming.colours[slot] = room_colours[slot];
             }
             if (course_for_index(incoming.index) < 0 || course_for_index(incoming.model_group) < 0)
                 goto unsupported;
@@ -1030,6 +1194,14 @@ static void capture_inventory(MflNetplayFrame *frame)
             }
         }
         frame->inventory[i] = item;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (item.has_model && item.id == WEAPON_MACHINEGUN) {
+            const MachinegunState *gun = &MachinegunState_ARRAY_006a60d0[i];
+            frame->gun_angles[i][0] = *(const float *)&gun->field_0x24;
+            frame->gun_angles[i][1] = *(const float *)&gun->field_0x20;
+            frame->gun_angles[i][2] = (float)fmod(*(const float *)&gun->field_0x1c - gun->spin, 360.0);
+        }
+#endif
     }
 }
 
@@ -1061,6 +1233,12 @@ void mfl_netplay_draw_inventory(void)
         return;
     for (i = 0; i < (int)driver_count; ++i) {
         const MflNetplayInventory *item = &g_mfl_netplay_frame.inventory[i];
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (g_mfl_netplay_frame.weapon_visual[i].laser) {
+            mfl_draw_weapon_laser(i, &g_mfl_netplay_frame.weapon_visual[i]);
+            ++g_mfl_lasers_drawn;
+        }
+#endif
         if (item->has_model && g_mfl_netplay_frame.cars[i].active) {
             RpClump *clump = inventory_model(item->id, i, 0);
             RwFrame *frame = clump ? *(RwFrame **)((char *)clump + 4) : 0;
@@ -1071,6 +1249,20 @@ void mfl_netplay_draw_inventory(void)
                     for (axis = 0; axis < 3; ++axis)
                         ((float *)&pose)[col * 4 + axis] = item->pose[col * 3 + axis];
                 RwFrameTransform(frame, &pose, rwCOMBINEREPLACE);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+                if (item->id == WEAPON_MACHINEGUN) {
+                    static const int mounts[3] = {0x38, 0x40, 0x3c};
+                    RwV3d axes[3] = {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}};
+                    for (axis = 0; axis < 3; ++axis) {
+                        char *part = *(char **)((char *)&MachinegunState_ARRAY_006a60d0[i] + mounts[axis]);
+                        if (part)
+                            RwFrameRotate(*(RwFrame **)(part + 4), &axes[axis],
+                                          g_mfl_netplay_frame.gun_angles[i][axis], rwCOMBINEREPLACE);
+                    }
+                    if (g_mfl_netplay_frame.gun_angles[i][2])
+                        ++g_mfl_gun_turns_drawn;
+                }
+#endif
                 RpClumpForAllAtomics(clump, write_inventory_atomic, &parts);
                 RpClumpRender(clump);
                 g_mfl_inventory_drawn_tick[i] = g_mfl_netplay_frame.tick;
@@ -1310,7 +1502,13 @@ static void record_effect(MflNetplayImpact *event, const float *position)
 {
     unsigned int round = g_mfl_netplay_frame.round;
     int axis;
-    if (role != MFL_NETPLAY_HOST || !round || g_race_phase != RACE_PHASE_RACING)
+    if (role != MFL_NETPLAY_HOST || !round ||
+        (g_race_phase != RACE_PHASE_RACING
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+         && !((event->kind == MFL_FX_WRECK_FIRE || event->kind == MFL_FX_WRECK_PART_FIRE) &&
+              (g_race_phase == RACE_PHASE_STANDINGS || g_race_phase == RACE_PHASE_ROUND_END))
+#endif
+        ))
         return;
     if (impact_round != round) {
         impact_round = round;
@@ -1323,6 +1521,426 @@ static void record_effect(MflNetplayImpact *event, const float *position)
     impact_ring[(event->serial - 1) % MFL_IMPACTS] = *event;
     count_effect(event);
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static int allow_dense_effect(unsigned int kind)
+{
+    unsigned int i, count = 0;
+    if (role != MFL_NETPLAY_HOST || g_race_phase != RACE_PHASE_RACING)
+        return 0;
+    if (impact_round != g_mfl_netplay_frame.round)
+        return 1;
+    for (i = 0; i < MFL_IMPACTS && i < impact_serial; ++i) {
+        const MflNetplayImpact *effect = &impact_ring[(impact_serial - 1 - i) % MFL_IMPACTS];
+        if (effect->tick != (unsigned int)g_tick_number)
+            break;
+        if (effect->kind == kind && ++count == 4)
+            return 0;
+    }
+    return 1;
+}
+
+static void record_surface_effect(unsigned int kind, const RwMatrix *matrix, float scale)
+{
+    MflNetplayImpact event = {0};
+    int col, axis;
+    if (!allow_dense_effect(kind))
+        return;
+    event.kind = kind;
+    event.mark_scale = scale;
+    for (col = 0; col < 4; ++col)
+        for (axis = 0; axis < 3; ++axis)
+            event.surface_pose[col * 3 + axis] = ((const float *)matrix)[col * 4 + axis];
+    record_effect(&event, &matrix->pos.x);
+}
+
+void mfl_netplay_ground_fire(const RwMatrix *matrix, float scale)
+{
+    record_surface_effect(MFL_FX_GROUND_FIRE, matrix, scale);
+}
+
+static void count_wreck_flame(const RwMatrix *surface)
+{
+    ++g_mfl_wreck_flames;
+    memcpy(g_mfl_wreck_flame_position, &surface->pos, sizeof g_mfl_wreck_flame_position);
+}
+
+void mfl_netplay_wreck_fire(const float *origin, float smoke_scale, const RwMatrix *surface, float fire_scale)
+{
+    MflNetplayImpact event = {0};
+    int col, axis;
+    if (role != MFL_NETPLAY_HOST || !g_mfl_netplay_frame.round)
+        return;
+    event.kind = MFL_FX_WRECK_FIRE;
+    event.smoke_scale = smoke_scale;
+    event.mark_scale = fire_scale;
+    if (fire_scale) {
+        for (col = 0; col < 4; ++col)
+            for (axis = 0; axis < 3; ++axis)
+                event.surface_pose[col * 3 + axis] = ((const float *)surface)[col * 4 + axis];
+        count_wreck_flame(surface);
+    }
+    record_effect(&event, origin);
+}
+
+static void play_wreck_fire(const MflNetplayImpact *event)
+{
+    RwV3d origin = {event->position[0], event->position[1], event->position[2]};
+    RwV3d up = {0, 1, 0};
+    fx_emitter_spawn_b_default(&origin, &up, 30.0f, event->smoke_scale);
+    if (event->mark_scale) {
+        RwMatrix pose = {0};
+        int col, axis;
+        for (col = 0; col < 4; ++col)
+            for (axis = 0; axis < 3; ++axis)
+                ((float *)&pose)[col * 4 + axis] = event->surface_pose[col * 3 + axis];
+        RwMatrixUpdate(&pose);
+        particle_pool_find_oldest_or_free(0, &pose, 0);
+        fx_spawn_from_matrix_2(&pose, event->mark_scale);
+        count_wreck_flame(&pose);
+    }
+}
+
+void mfl_netplay_wreck_parts(int car, int first_part, const float *scales, const float *origin)
+{
+    MflNetplayImpact event = {0};
+    unsigned int part, flames = 0;
+    if (role != MFL_NETPLAY_HOST || !g_mfl_netplay_frame.round)
+        return;
+    for (part = 0; part < MFL_WRECK_PARTS; ++part)
+        if (scales[part] > 0)
+            ++flames;
+    if (!flames)
+        return;
+    event.kind = MFL_FX_WRECK_PART_FIRE;
+    event.wreck_parts.car = (float)car;
+    event.wreck_parts.first_part = (float)first_part;
+    memcpy(event.wreck_parts.scale, scales, sizeof event.wreck_parts.scale);
+    g_mfl_wreck_part_flames += flames;
+    record_effect(&event, origin);
+}
+
+static void play_wreck_parts(const MflNetplayImpact *event)
+{
+    int car = (int)event->wreck_parts.car;
+    int first = (int)event->wreck_parts.first_part;
+    int part, sprite;
+    if (car >= (int)driver_count)
+        return;
+    for (part = 0; part < MFL_WRECK_PARTS; ++part) {
+        float scale = event->wreck_parts.scale[part];
+        if (scale > 0 && g_vehicle_table[car].part_frames[first + part]) {
+            RwMatrix *part_matrix = (RwMatrix *)vehicle_part_ltm(car, first + part);
+            /* The ring tracks the position inside the local car part matrix. */
+            for (sprite = 0; sprite < 5; ++sprite)
+                fx_ring_add_point(&part_matrix->pos.x, scale);
+            ++g_mfl_wreck_part_flames;
+        }
+    }
+}
+
+void mfl_netplay_shotgun_hit(const RwMatrix *matrix)
+{
+    record_surface_effect(MFL_FX_SHOTGUN_HIT, matrix, 0);
+}
+
+void mfl_netplay_shotgun_flash(const float *position, float scale)
+{
+    MflNetplayImpact event = {0};
+    event.kind = MFL_FX_SHOTGUN_FLASH;
+    event.smoke_scale = scale;
+    record_effect(&event, position);
+}
+
+void mfl_netplay_shell_ejection(const float *position, const float *velocity)
+{
+    MflNetplayImpact event = {0};
+    int axis;
+    event.kind = MFL_FX_SHELL_EJECTION;
+    for (axis = 0; axis < 3; ++axis)
+        event.surface_pose[axis] = velocity[axis];
+    record_effect(&event, position);
+}
+
+void mfl_netplay_weapon_spark(const float *position, float size)
+{
+    MflNetplayImpact event = {0};
+    if (!allow_dense_effect(MFL_FX_WEAPON_SPARK))
+        return;
+    event.kind = MFL_FX_WEAPON_SPARK;
+    event.smoke_scale = size;
+    record_effect(&event, position);
+}
+
+void mfl_netplay_car_fire(int car, int part, float size, float alpha, const float *position)
+{
+    MflNetplayImpact event = {0};
+    if (car < 0 || car >= (int)driver_count || part < 0 || part > 7 || size <= 0 || alpha <= 0)
+        return;
+    event.kind = MFL_FX_CAR_FIRE;
+    event.smoke_scale = size;
+    event.mark_scale = alpha;
+    event.surface_pose[0] = (float)car;
+    event.surface_pose[1] = (float)part;
+    record_effect(&event, position);
+}
+
+void mfl_netplay_scene_blast(const float *position)
+{
+    MflNetplayImpact event = {0};
+    event.kind = MFL_FX_SCENE_BLAST;
+    record_effect(&event, position);
+}
+
+void mfl_netplay_flashbang(const float *position)
+{
+    MflNetplayImpact event = {0};
+    event.kind = MFL_FX_FLASHBANG;
+    record_effect(&event, position);
+}
+
+void mfl_netplay_tyre_smoke(const void *particle)
+{
+    const float *source = particle;
+    unsigned int colour = ((const unsigned int *)particle)[3];
+    unsigned int flags = ((const unsigned int *)particle)[16];
+    MflNetplayImpact event = {0};
+    int i;
+    if (!allow_dense_effect(MFL_FX_TYRE_SMOKE) || flags > 65535 ||
+        !(source[12] > 0 && source[12] <= 60) ||
+        !(source[14] >= -1000 && source[14] <= 1000))
+        return;
+    for (i = 4; i <= 11; ++i)
+        if (!(source[i] >= -1000 && source[i] <= 1000))
+            return;
+    event.kind = MFL_FX_TYRE_SMOKE;
+    event.tyre.colour_low = (float)(colour & 65535u);
+    event.tyre.colour_high = (float)(colour >> 16);
+    event.tyre.size[0] = source[4];
+    event.tyre.size[1] = source[5];
+    for (i = 0; i < 3; ++i) {
+        event.tyre.velocity[i] = source[6 + i];
+        event.tyre.acceleration[i] = source[9 + i];
+    }
+    event.tyre.life = source[12];
+    event.tyre.extra = source[14];
+    event.tyre.flags = (float)flags;
+    event.tyre.particle_kind = ((const unsigned char *)particle)[0x45];
+    record_effect(&event, source);
+}
+
+static void play_tyre_smoke(const MflNetplayImpact *event)
+{
+    union {
+        float values[18];
+        unsigned int words[18];
+        unsigned char bytes[72];
+    } particle = {0};
+    int i;
+    for (i = 0; i < 3; ++i) {
+        particle.values[i] = event->position[i];
+        particle.values[6 + i] = event->tyre.velocity[i];
+        particle.values[9 + i] = event->tyre.acceleration[i];
+    }
+    particle.words[3] = (unsigned int)event->tyre.colour_high << 16 | (unsigned int)event->tyre.colour_low;
+    particle.values[4] = event->tyre.size[0];
+    particle.values[5] = event->tyre.size[1];
+    particle.values[12] = event->tyre.life;
+    particle.values[14] = event->tyre.extra;
+    particle.words[16] = (unsigned int)event->tyre.flags;
+    particle.bytes[0x45] = (unsigned char)event->tyre.particle_kind;
+    fx_trail_particle_spawn_interpolated(particle.values, 0, 0, 0);
+}
+
+int mfl_netplay_marker_state(int slot, int shift, int current)
+{
+    unsigned int flag = 1u << (slot + shift);
+    if (presenting_markers)
+        return !!(presenting_markers->presentation & flag);
+    if (role == MFL_NETPLAY_HOST)
+        marker_bits = current ? marker_bits | flag : marker_bits & ~flag;
+    return current;
+}
+
+int mfl_netplay_cup_label(void)
+{
+    if (role == MFL_NETPLAY_CLIENT && passive)
+        return 0;
+    if (role == MFL_NETPLAY_HOST && g_race_phase == RACE_PHASE_STANDINGS &&
+        point_label_tick != (unsigned int)g_tick_number) {
+        point_label_tick = (unsigned int)g_tick_number;
+        point_label_serial = point_label_serial % 255 + 1;
+        ++g_mfl_point_labels;
+    }
+    return 1;
+}
+
+static RpAtomic *scene_atomic(int i)
+{
+    if (i < MFL_RWP_OBJECTS)
+        return g_rw_6fab78[i];
+    i -= MFL_RWP_OBJECTS;
+    /* course_falling_objects_update reads the atomic 0x50 bytes before
+       g_effects_update_6af734. Each entry is 0x4c words. */
+    return i < g_course_object_count ?
+        *(RpAtomic **)(g_car_6af6e4 + i * 0x130) : NULL;
+}
+
+static unsigned int scene_label(int i)
+{
+    return i < MFL_RWP_OBJECTS ? g_rw_6fa4b0[i] : 0x80000000u | (unsigned int)(i + 1);
+}
+
+static RwMatrix *scene_body_matrix(int i, RpAtomic *atomic)
+{
+    return i < MFL_RWP_OBJECTS && rwp_owner_object_get(atomic) ? rwp_object_get_matrix(i) : NULL;
+}
+
+static RpMaterial *find_barrel_material(RpMaterial *material, void *result)
+{
+    const char *texture = *(const char *const *)material;
+    if (texture && !_strnicmp(texture + 0x10, "Barrel", 6))
+        *(int *)result = 1;
+    return material;
+}
+
+static int scene_barrel(int index, RpAtomic *atomic)
+{
+    RpGeometry *geometry = *(RpGeometry **)((char *)atomic + 0x18);
+    int has_barrel_texture = 0;
+    if (index < MFL_RWP_OBJECTS) {
+        int type = rwp_object_get_type(index);
+        if ((unsigned int)type < 32 &&
+            (strstr(g_rwp_objects[type].label, "arrel") || strstr(g_rwp_objects[type].dff, "arrel")))
+            return 1;
+    }
+    if (geometry)
+        RpGeometryForAllMaterials(geometry, find_barrel_material, &has_barrel_texture);
+    return has_barrel_texture;
+}
+
+static void exercise_course_barrel(void)
+{
+    int i;
+    for (i = 0; i < MFL_WORLD_OBJECTS; ++i) {
+        RpAtomic *atomic = scene_atomic(i);
+        if (!atomic || !scene_barrel(i, atomic))
+            continue;
+        if (i < MFL_RWP_OBJECTS) {
+            const RwMatrix *matrix = scene_body_matrix(i, atomic);
+            RwV3d force = {0.3f, 1.1f, 0.45f};
+            if (!matrix)
+                continue;
+            rwp_object_activate(i, &force, &matrix->pos);
+        } else {
+            char *object = g_car_6af658 + (i - MFL_RWP_OBJECTS) * 0x130;
+            union {
+                float values[6];
+                unsigned int words[6];
+            } hit = {0};
+            char collider[0x20] = {0};
+            /* Run the normal barrel launch callback using its direct-impact branch. */
+            memcpy(hit.values, object, 4 * sizeof(float));
+            hit.words[4] = 29;
+            hit.words[5] = (unsigned int)object;
+            course_object_atomic_register_cb_473d50(hit.values, collider);
+        }
+        g_mfl_test_barrel_label = scene_label(i);
+        return;
+    }
+}
+
+static void capture_scene_presentation(MflNetplayFrame *frame)
+{
+    int i, col, axis;
+    frame->presentation = marker_bits;
+    if (frame->phase == RACE_PHASE_RACING)
+        for (i = 0; i < (int)driver_count; ++i)
+            if (g_particles_653168[i][0].fading_in)
+                frame->presentation |= 1u << (MFL_WARNING_SHIFT + i);
+    if (frame->phase == RACE_PHASE_STANDINGS)
+        frame->presentation |= point_label_serial << MFL_POINT_LABEL_SHIFT;
+    frame->weapon_visual_mask = 0;
+    memset(frame->world_mask, 0, sizeof frame->world_mask);
+    for (i = 0; i < (int)driver_count; ++i) {
+        MflNetplayWeaponVisual *visual = &frame->weapon_visual[i];
+        memset(visual, 0, sizeof *visual);
+        if (frame->phase != RACE_PHASE_RACING)
+            continue;
+        mfl_capture_weapon_flames(i, visual);
+        mfl_capture_weapon_laser(i, visual);
+        if (visual->count || visual->laser)
+            frame->weapon_visual_mask |= 1u << i;
+    }
+    for (i = 0; i < MFL_WORLD_OBJECTS; ++i) {
+        RpAtomic *atomic = scene_atomic(i);
+        RwFrame *root = atomic ? RpAtomic_object_object_parent(atomic) : 0;
+        MflNetplayWorldObject object = {0};
+        if (root && scene_label(i)) {
+            const RwMatrix *body = scene_body_matrix(i, atomic);
+            const float *matrix = (const float *)(body ? body : &RwFrame_modelling(root));
+            object.label = scene_label(i);
+            object.visible = !!(((const unsigned char *)atomic)[2] & 4);
+            for (col = 0; col < 4; ++col)
+                for (axis = 0; axis < 3; ++axis)
+                    object.pose[col * 3 + axis] = matrix[col * 4 + axis];
+        } else if (world_baseline[i].label) {
+            object = world_baseline[i];
+            object.visible = 0;
+        } else {
+            continue;
+        }
+        if (!world_baseline[i].label || frame->phase == RACE_PHASE_COUNTDOWN)
+            world_baseline[i] = object;
+        if (memcmp(&object, &world_baseline[i], sizeof object))
+            world_dirty[i] = 1;
+        if (world_dirty[i]) {
+            frame->world[i] = object;
+            frame->world_mask[i / MFL_EFFECT_PAGE_SLOTS] |= 1u << (i % MFL_EFFECT_PAGE_SLOTS);
+        }
+    }
+}
+
+static void present_world_objects(const MflNetplayFrame *frame)
+{
+    int bank, slot, col, axis;
+    for (bank = 0; bank < MFL_WORLD_BANKS; ++bank) {
+        if (!frame->world_mask[bank])
+            continue;
+        for (slot = 0; slot < MFL_EFFECT_PAGE_SLOTS; ++slot) {
+            int index = bank * MFL_EFFECT_PAGE_SLOTS + slot;
+            const MflNetplayWorldObject *object;
+            RpAtomic *atomic;
+            RwFrame *root;
+            RwMatrix pose = {0};
+            RwMatrix *body;
+            if (!(frame->world_mask[bank] & (1u << slot)))
+                continue;
+            object = &frame->world[index];
+            atomic = scene_atomic(index);
+            root = atomic ? RpAtomic_object_object_parent(atomic) : 0;
+            if (!root || object->label != scene_label(index))
+                continue;
+            for (col = 0; col < 4; ++col)
+                for (axis = 0; axis < 3; ++axis)
+                    ((float *)&pose)[col * 4 + axis] = object->pose[col * 3 + axis];
+            if (memcmp(&RwFrame_modelling(root).pos, &pose.pos, sizeof pose.pos)) {
+                ++g_mfl_world_moved;
+                if (test_scene && scene_barrel(index, atomic))
+                    g_mfl_render_barrel_label = object->label;
+            }
+            body = scene_body_matrix(index, atomic);
+            if (body && body != &RwFrame_modelling(root)) {
+                *body = pose;
+                RwMatrixUpdate(body);
+            }
+            RwFrameTransform(root, &pose, rwCOMBINEREPLACE);
+            atomic_set_render_flag((char *)atomic, object->visible);
+            ++g_mfl_world_applied;
+        }
+    }
+}
+#endif
 
 void mfl_netplay_sparks(const float *position, const float *sparks, float first, float second)
 {
@@ -1428,7 +2046,11 @@ static void play_mortar_impact(const MflNetplayImpact *event)
 static void present_impacts(const MflNetplayFrame *frame)
 {
     unsigned int i, steps;
+    int local_tick;
     float elapsed;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    g_weapon_6a6230 = 0;
+#endif
     if (impact_view_round != frame->round) {
         impact_view_round = frame->round;
         impact_view_serial = 0;
@@ -1449,6 +2071,42 @@ static void present_impacts(const MflNetplayFrame *frame)
             unsigned char grey = (unsigned char)event->grey;
             unsigned char tint[4] = {grey, grey, grey, 255};
             fx_smoke_particle_spawn_tinted(event->position, 0.2f, tint, 5.0f, 1.5f);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        } else if (event->kind == MFL_FX_GROUND_FIRE || event->kind == MFL_FX_SHOTGUN_HIT) {
+            RwMatrix pose = {0};
+            int col, axis;
+            for (col = 0; col < 4; ++col)
+                for (axis = 0; axis < 3; ++axis)
+                    ((float *)&pose)[col * 4 + axis] = event->surface_pose[col * 3 + axis];
+            if (event->kind == MFL_FX_GROUND_FIRE)
+                fx_spawn_from_matrix_2(&pose, event->mark_scale);
+            else {
+                unsigned int colour = 0xff000000u;
+                particle_pool_find_oldest_or_free(1, &pose, (int)&colour);
+            }
+        } else if (event->kind == MFL_FX_SHELL_EJECTION) {
+            unsigned int colour = 0xff2184ffu;
+            const float zero[3] = {0};
+            fx_spawn_burst_default_scale(event->position, 1, event->surface_pose, &colour, zero, 5.0f);
+        } else if (event->kind == MFL_FX_SHOTGUN_FLASH) {
+            RwV3d position = {event->position[0], event->position[1], event->position[2]};
+            fx_emitter_spawn_b_default(&position, &g_car_62ac74, 90.0f, event->smoke_scale);
+        } else if (event->kind == MFL_FX_FLASHBANG) {
+            mfl_start_flashbang_visual(event->position);
+            sfx_play_at(0x18, event->position);
+        } else if (event->kind == MFL_FX_TYRE_SMOKE) {
+            play_tyre_smoke(event);
+        } else if (event->kind == MFL_FX_WRECK_FIRE) {
+            play_wreck_fire(event);
+        } else if (event->kind == MFL_FX_WRECK_PART_FIRE) {
+            play_wreck_parts(event);
+        } else if (event->kind == MFL_FX_WEAPON_SPARK) {
+            weapon_particle_spark_emit(event->position, event->smoke_scale);
+        } else if (event->kind == MFL_FX_CAR_FIRE) {
+            int car = (int)event->surface_pose[0];
+            if (car < (int)driver_count)
+                fx_explosion_spawn(car, (int)event->surface_pose[1], event->smoke_scale, event->mark_scale);
+#endif
         } else {
             RwV3d position = {event->position[0], event->position[1], event->position[2]};
             if (event->kind == MFL_FX_ROCKET) {
@@ -1457,20 +2115,59 @@ static void present_impacts(const MflNetplayFrame *frame)
                 fx_emitter_spawn_b_default(&p, &g_car_62ac74, 360.0f, event->large_scale);
                 g_mfl_spark_play_tick = frame->tick;
             }
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            if (event->kind == MFL_FX_SCENE_BLAST || event->kind == MFL_FX_BLAST)
+                fx_emitter_spawn_a_default(&position, &g_car_62ac74, 360.0f);
+#endif
             sfx_play_player_set_at(event->position);
             explosion_decal(&position, 1.2f);
         }
     }
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    if (impact_view_tick == frame->tick)
+#else
     if (!impact_view_serial || impact_view_tick == frame->tick)
+#endif
         return;
     steps = impact_view_tick ? frame->tick - impact_view_tick : 1;
     impact_view_tick = frame->tick;
     elapsed = g_tick_seconds;
     g_tick_seconds = (float)(steps > 4 ? 4 : steps) * (1.0f / 60.0f);
+    local_tick = g_tick_number;
+    g_tick_number = (int)frame->tick;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    {
+        RwMatrix *camera = get_viewport_camera_matrix(0);
+        if (camera) {
+            presenting_markers = frame;
+            hud_player_markers_update(camera);
+            presenting_markers = NULL;
+            for (i = 0; i < (unsigned int)driver_count; ++i)
+                trail_set_param(i, 0, !!(frame->presentation & (1u << (MFL_WARNING_SHIFT + i))));
+            hud_pickup_icons_update_render();
+            g_mfl_warning_masks |= (frame->presentation >> MFL_WARNING_SHIFT) & 15;
+        }
+    }
+    for (i = 0; i < (unsigned int)driver_count; ++i) {
+        mfl_present_weapon_flames(i, &frame->weapon_visual[i]);
+        g_mfl_flames_drawn += frame->weapon_visual[i].count;
+    }
+    mfl_present_weapon_laser_glows(frame->weapon_visual);
+    if (menu_markers_enabled_for_event())
+        mfl_present_airstrikes(frame);
+    mfl_present_flashbang_visuals();
+    hud_labels_age_and_fade(25 * (steps > 4 ? 4 : steps));
+    particles_flush(g_weapon_6a61f0);
+    fx_trail_batches_update();
+    car_damage_smoke_update();
+    trail_render();
+    mfl_fx_ring_update_visual();
+#endif
     particle_pools_update_and_draw();
     particle_emitters_update_all();
     effect_sprites_update_all();
     fx_ptank_particles_update(g_tick_seconds);
+    g_tick_number = local_tick;
     g_tick_seconds = elapsed;
 }
 
@@ -1741,7 +2438,11 @@ void mfl_netplay_car_spawned(unsigned int slot)
 
 static RwFrame *race_camera_frame(void)
 {
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    const char *camera = (const char *)get_viewport_camera(0);
+#else
     char *camera = *(char **)(g_car_8c7460 + 0x84);
+#endif
     return camera ? *(RwFrame **)(camera + 4) : 0;
 }
 
@@ -1755,23 +2456,165 @@ static void capture_camera(MflNetplayFrame *frame)
             ((float *)&RwFrame_modelling(camera))[i + i / 3] : 0;
 }
 
-static void present_camera(const MflNetplayFrame *frame)
+static void apply_camera(const float *components, float fov, int phase)
 {
     RwFrame *camera = race_camera_frame();
     RwMatrix pose = {0};
     int i;
-    if (!camera || !frame->camera_fov)
+    if (!camera || !fov)
         return;
     for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
-        ((float *)&pose)[i + i / 3] = frame->camera_pose[i];
+        ((float *)&pose)[i + i / 3] = components[i];
     RwFrameTransform(camera, &pose, rwCOMBINEREPLACE);
     /* Use the local display aspect and the host's vertical field of view.
        Standings configure their own view window for the score panel. */
-    if (frame->phase != RACE_PHASE_STANDINGS) {
-        *(float *)(g_car_8c7460 + 0x58) = frame->camera_fov;
+    if (MFL_FIX_DEVELOPER_NETPLAY_GROUP || phase != RACE_PHASE_STANDINGS) {
+        *(float *)(g_car_8c7460 + 0x58) = fov;
         camera_update_view_window(g_car_8c7460);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        {
+            RwCamera *viewport = get_viewport_camera(0);
+            RwCamera *world = *(RwCamera **)(g_car_8c7460 + 0x84);
+            if (viewport && world && viewport != world) {
+                extern RwCamera *RwCameraSetViewWindow(RwCamera *, RwV2d *);
+                RwV2d window = RwCamera_viewWindow(world);
+                RwCameraSetViewWindow(viewport, &window);
+            }
+        }
+#endif
     }
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+static void remember_render_snapshot(const MflNetplayFrame *frame)
+{
+    NetplayRenderSample *sample;
+    int slot;
+    if (!frame->camera_fov)
+        return;
+    if (render_samples_used) {
+        const NetplayRenderSample *last = &render_samples[render_samples_used - 1];
+        if (last->round != frame->round || last->phase != frame->phase) {
+            render_samples_used = 0;
+            render_clock = 0;
+            standings_elapsed = 0;
+        } else if (last->tick == frame->tick) {
+            return;
+        }
+    }
+    if (render_samples_used == RENDER_SNAPSHOTS) {
+        memmove(render_samples, render_samples + 1, sizeof render_samples - sizeof *render_samples);
+        --render_samples_used;
+    }
+    sample = &render_samples[render_samples_used++];
+    sample->tick = frame->tick;
+    sample->phase = frame->phase;
+    sample->round = frame->round;
+    sample->camera_fov = frame->camera_fov;
+    sample->elapsed = frame->result.elapsed;
+    memcpy(sample->camera, frame->camera_pose, sizeof sample->camera);
+    for (slot = 0; slot < (int)driver_count; ++slot) {
+        memcpy(sample->car[slot], frame->cars[slot].basis_and_position, sizeof sample->car[slot]);
+        sample->spawn[slot] = frame->motion[slot].spawn;
+    }
+}
+
+static RwMatrix blend_pose(const float *a, const float *b, float alpha)
+{
+    RwMatrix from = {0}, to = {0}, pose = {0};
+    int i;
+    for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i) {
+        ((float *)&from)[i + i / 3] = a[i];
+        ((float *)&to)[i + i / 3] = b[i];
+    }
+    if (alpha <= 0 || a == b || !memcmp(a, b, 9 * sizeof *a)) {
+        pose = from;
+        for (i = 0; i < 3; ++i)
+            (&pose.pos.x)[i] = a[9 + i] + (b[9 + i] - a[9 + i]) * alpha;
+    } else if (alpha >= 1) {
+        pose = to;
+    } else {
+        matrix_interpolate_rotation_translation(&pose, &from, &to, alpha, alpha);
+    }
+    return pose;
+}
+
+static void render_guest_snapshot(void)
+{
+    const NetplayRenderSample *a = render_samples, *b;
+    const NetplayRenderSample *last = &render_samples[render_samples_used - 1];
+    unsigned int now = (unsigned int)timer_ticks();
+    unsigned int elapsed = render_clock ? now - render_clock : 0;
+    double target = last->tick > RENDER_DELAY_TICKS ? last->tick - RENDER_DELAY_TICKS : 0;
+    float alpha, components[MFL_MATRIX_COMPONENTS], fov;
+    RwCamera *viewport;
+    RwMatrix pose;
+    int i, slot;
+    render_step = elapsed < 150000u ? elapsed * (1.0f / 3000000.0f) : 0.0f;
+    if (!render_clock || render_tick < a->tick || target - render_tick > 5.0)
+        render_tick = target < a->tick ? a->tick : target;
+    else
+        render_tick += (double)render_step * (target > render_tick ? 63.0 : 57.0);
+    render_clock = now;
+    if (render_tick > last->tick)
+        render_tick = last->tick;
+    while (a < last && (a + 1)->tick <= render_tick)
+        ++a;
+    b = a < last ? a + 1 : a;
+    alpha = a == b ? 0.0f : (float)((render_tick - a->tick) / (b->tick - a->tick));
+    pose = blend_pose(a->camera, b->camera, alpha);
+    for (i = 0; i < MFL_MATRIX_COMPONENTS; ++i)
+        components[i] = ((const float *)&pose)[i + i / 3];
+    fov = a->camera_fov + (b->camera_fov - a->camera_fov) * alpha;
+    apply_camera(components, fov, last->phase);
+    viewport = get_viewport_camera(0);
+    if (viewport)
+        g_mfl_render_view_y = RwCamera_viewWindow(viewport).y;
+    ++g_mfl_render_samples;
+    if (alpha > 0 && alpha < 1)
+        ++g_mfl_render_blends;
+    for (slot = 0; slot < (int)driver_count; ++slot) {
+        const float *next = a->spawn[slot] == b->spawn[slot] ? b->car[slot] : a->car[slot];
+        pose = blend_pose(a->car[slot], next, alpha);
+        mfl_vehicle_present_pose(slot, &pose, a->tick);
+    }
+    if (last->phase == RACE_PHASE_STANDINGS) {
+        float phase_time = a->elapsed + (b->elapsed - a->elapsed) * alpha;
+        if (phase_time > standings_elapsed)
+            standings_elapsed = phase_time;
+        g_race_652de8 = g_camera_7ef7d8 * k_f_3_3333333en4 - standings_elapsed;
+        g_mfl_render_elapsed = standings_elapsed;
+    }
+    if (point_label_pending) {
+        mfl_draw_cup_point_winner((int)point_label_pending - 1);
+        point_label_pending = 0;
+        ++g_mfl_point_labels;
+    }
+}
+
+float mfl_netplay_cup_step(float native_step)
+{
+    return passive && render_samples_used ? render_step : native_step;
+}
+
+int mfl_netplay_cup_winner_slot(int native_slot)
+{
+    if (passive && g_mfl_netplay_frame.phase == RACE_PHASE_STANDINGS)
+        return (int)g_mfl_netplay_frame.result.winner - 1;
+    return native_slot;
+}
+void mfl_netplay_restore_race_camera(void)
+{
+    if (passive && g_mfl_netplay_received && render_samples_used &&
+        g_mfl_netplay_frame.phase != RACE_PHASE_WINNER_VIEW)
+        render_guest_snapshot();
+}
+
+int mfl_netplay_countdown_ready(void)
+{
+    return role == MFL_NETPLAY_HOST && round_ready && g_mfl_netplay_setup_stage == SETUP_CONFIRMED;
+}
+#endif
 
 static void present_frame(const MflNetplayFrame *frame)
 {
@@ -1801,7 +2644,7 @@ static void present_frame(const MflNetplayFrame *frame)
             for (axis = 0; axis < 3; ++axis)
                 matrix[column * 4 + axis] = remote->basis_and_position[column * 3 + axis];
         ((RwMatrix *)matrix)->flags &= ~0x20000u;   /* clear RenderWare's identity bit */
-        if (frame->motion[slot].spawn != g_mfl_spawns[slot]) {
+        if (MFL_FIX_DEVELOPER_NETPLAY_GROUP || frame->motion[slot].spawn != g_mfl_spawns[slot]) {
             /* car_spawn resets both transform buffers. Do not integrate a second physics step. */
             *(RwMatrix *)(car->matrices + 16 * (1 - (car->matrix_current & 1))) = *(RwMatrix *)matrix;
             g_mfl_spawns[slot] = frame->motion[slot].spawn;
@@ -1817,14 +2660,16 @@ static void present_frame(const MflNetplayFrame *frame)
         car->mode = remote->mode;
         car->mode2 = remote->mode2;
         car->speed = remote->speed;
-        mfl_vehicle_present_pose(slot, (RwMatrix *)matrix);
+        mfl_vehicle_present_pose(slot, (RwMatrix *)matrix, frame->tick);
     }
-    if (result->id) {
+    if (result->id || MFL_FIX_DEVELOPER_NETPLAY_GROUP) {
         for (slot = 0; slot < (int)driver_count; ++slot) {
             player_points[slot] = (int)result->points[slot];
             g_round_8d8b60[slot] = result->changes[slot];
             g_round_8d8b80[slot] = result->changes[slot];
         }
+    }
+    if (result->id) {
         g_race_7ef7fc = (int)result->time_limit_reached;
         g_intro_banner_slide_step = result->banner_slide;
         g_race_652de8 = g_camera_7ef7d8 * k_f_3_3333333en4 - result->elapsed;
@@ -1834,7 +2679,8 @@ static void present_frame(const MflNetplayFrame *frame)
         g_tick_seconds = 0.0f;
         hudpanel_countdown_update();
         g_tick_seconds = elapsed;
-        race_update_cameras(0);
+        if (!MFL_FIX_DEVELOPER_NETPLAY_GROUP || !frame->camera_fov)
+            race_update_cameras(0);
     }
     if (match_end) {
         int winner = (int)result->winner - 1;
@@ -1846,11 +2692,32 @@ static void present_frame(const MflNetplayFrame *frame)
             camera_records_warmup(1, winner);
         race_update_cameras(0);
     }
-    present_camera(frame);
+    apply_camera(frame->camera_pose, frame->camera_fov, frame->phase);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    remember_render_snapshot(frame);
+    if (frame->phase == RACE_PHASE_STANDINGS && result->winner &&
+        (frame->presentation >> MFL_POINT_LABEL_SHIFT) != point_label_received) {
+        point_label_received = frame->presentation >> MFL_POINT_LABEL_SHIFT;
+        if (point_label_received)
+            point_label_pending = result->winner;
+    }
+#endif
     /* The local camera also selects body variants. Apply the host's final
        selection after the camera pass, including the first tick of a restart. */
-    for (slot = 0; slot < (int)driver_count; ++slot)
+    for (slot = 0; slot < (int)driver_count; ++slot) {
         present_body(slot, &frame->bodies[slot]);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        {
+            const struct MflNetplayVehicleAppearance *appearance = &frame->appearance[slot];
+            VehicleRecord *vehicle = &g_vehicle_table[slot];
+            vehicle->light_factor = appearance->light_factor;
+            vehicle->size_factor = appearance->size_factor;
+            mfl_vehicle_present_wheels(vehicle, appearance->spin, appearance->steering);
+        }
+#endif
+    }
+    if (g_race_phase == RACE_PHASE_COUNTDOWN || g_race_phase == RACE_PHASE_RACING)
+        score_panel_update();
     kc_panel_update();
     /* The winner scene can skip the course effects pass. Remove the last
        uploaded slick immediately even when that pass is not drawing. */
@@ -1859,8 +2726,16 @@ static void present_frame(const MflNetplayFrame *frame)
         mfl_flush_oil_visuals();
     prepare_mortar_visuals(frame);
     present_impacts(frame);
+    if (frame->camera_fov) {
+        RwMatrix *camera = get_viewport_camera_matrix(0);
+        if (camera)
+            fx_ptank_a_lock_and_fill(camera);
+    }
     present_rockets(frame);
     present_props(frame);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    present_world_objects(frame);
+#endif
     drawn_mask = 0;
     g_mfl_netplay_frame = *frame;
 }
@@ -1916,6 +2791,12 @@ static void reset_round_tracking(void)
     round_ready = 0;
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
     round_acks = 0;
+    marker_bits = 0;
+    point_label_serial = point_label_tick = point_label_received = point_label_pending = 0;
+    render_samples_used = render_clock = 0;
+    render_tick = standings_elapsed = render_step = 0;
+    memset(world_baseline, 0, sizeof world_baseline);
+    memset(world_dirty, 0, sizeof world_dirty);
 #endif
     received_at = 0;
     next_requested = 0;
@@ -1924,6 +2805,64 @@ static void reset_round_tracking(void)
     g_mfl_netplay_score_rows_drawn = 0;
     g_mfl_netplay_cup_winner = 0;
 }
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+void mfl_native_room_reset(void)
+{
+    if (passive && rocket_voices)
+        stop_rocket_voices(0);
+    exchange = 0;
+    role = passive = 0;
+    g_mfl_netplay_setup_stage = g_mfl_netplay_status = 0;
+    g_mfl_netplay_received = g_mfl_netplay_sent = g_mfl_netplay_native_steps = 0;
+    g_mfl_netplay_drawn_tick = g_mfl_netplay_match_exit_acked = 0;
+    g_mfl_netplay_remote_throttle = 0;
+    setup_acks = drawn_mask = 0;
+    impact_round = impact_serial = impact_view_round = impact_view_serial = impact_view_tick = 0;
+    rocket_displayed = rocket_last_frame = prop_last_update = 0;
+    memset(&g_mfl_netplay_setup, 0, sizeof g_mfl_netplay_setup);
+    memset(&g_mfl_netplay_local_setup, 0, sizeof g_mfl_netplay_local_setup);
+    memset(&g_mfl_netplay_frame, 0, sizeof g_mfl_netplay_frame);
+    memset(driver_inputs, 0, sizeof driver_inputs);
+    memset(driver_times, 0, sizeof driver_times);
+    memset(mortar_birth, 0, sizeof mortar_birth);
+    memset(mortar_sound_round, 0, sizeof mortar_sound_round);
+    memset(rocket_birth, 0, sizeof rocket_birth);
+    memset(rocket_seen_birth, 0, sizeof rocket_seen_birth);
+    memset(g_mfl_spawns, 0, sizeof g_mfl_spawns);
+    memset(g_mfl_group_inputs, 0, sizeof g_mfl_group_inputs);
+    memset(g_mfl_group_throttles, 0, sizeof g_mfl_group_throttles);
+    reset_round_tracking();
+}
+
+int mfl_native_room_configure(int slot, int drivers, unsigned short bridge, int model,
+                              const char *settings, const char *colours)
+{
+    MflRaceLink link;
+    if (drivers < 2 || drivers > MFL_NETPLAY_CARS || slot < 1 || slot > drivers ||
+        (unsigned int)model >= 15)
+        return 0;
+    driver_count = (unsigned int)drivers;
+    room_race_set = slot == 1 ? parse_room_race(settings, (unsigned long)strlen(settings)) : 0;
+    if (slot == 1 && (room_race_set != 1 || strlen(colours) != driver_count ||
+                      !parse_room_colours(colours, driver_count)))
+        return 0;
+    local_port = (unsigned short)mfl_native_room_socket(0, 0);
+    if (!local_port || !mfl_native_room_socket(slot, bridge))
+        return 0;
+    link = (MflRaceLink)GetProcAddress(room_link, MFL_RACE_LINK_ENTRY);
+    if (!link)
+        return 0;
+    configured = 1;
+    exchange = link;
+    role = slot == 1 ? MFL_NETPLAY_HOST : MFL_NETPLAY_CLIENT;
+    driver_slot = (unsigned int)(slot - 1);
+    peer_port = bridge;
+    room_model_group = (unsigned int)model;
+    g_mfl_netplay_status = 1;
+    return 1;
+}
+#endif
 
 static void begin_rematch(void)
 {
@@ -2084,6 +3023,53 @@ static void gate_host_continue(void)
 }
 
 /* On the client, consume the tick once its local course and car loading ended. */
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+int mfl_airstrike_test_target(int controller)
+{
+    int shooter = test_airstrike - 1;
+    unsigned int slot;
+    if (!test_airstrike || role != MFL_NETPLAY_HOST || g_mfl_netplay_frame.round != 1 ||
+        g_tick_number < 248 || g_tick_number >= 400 || shooter >= (int)driver_count ||
+        g_player_slots[shooter].controller != controller)
+        return -1;
+    for (slot = 0; slot < driver_count; ++slot)
+        if ((int)slot != shooter && car_is_active(slot) == 1)
+            return (int)slot;
+    return -1;
+}
+
+static void airstrike_host_fixture(void)
+{
+    unsigned int slot, shooter = (unsigned int)test_airstrike - 1;
+    struct PlayerInput *input;
+    if (shooter >= driver_count || g_mfl_netplay_frame.round != 1)
+        return;
+    if (g_tick_number >= 180 && g_tick_number < 610) {
+        for (slot = 0; slot < driver_count; ++slot) {
+            input = &g_player_inputs[g_player_slots[slot].controller];
+            input->accelerate = 0;
+            input->brake = 255;
+        }
+    }
+    if (g_tick_number == 205)
+        car_kill(shooter);
+    if (shooter == 0) {
+        input = &g_player_inputs[g_player_slots[0].controller];
+        input->analog_x = g_tick_number >= 212 && g_tick_number < 246 ? 0.35f : 0;
+        input->analog_y = g_tick_number >= 212 && g_tick_number < 246 ? 0.75f : 0;
+        input->fire_copy = input->fire = g_tick_number >= 325 && g_tick_number < 342 ? 255 : 0;
+    }
+    if (g_tick_number == 610) {
+        int winner = 0;
+        while (winner < (int)driver_count && car_is_active(winner) != 1)
+            ++winner;
+        for (slot = 0; slot < driver_count; ++slot)
+            if ((int)slot != winner && car_is_active(slot) == 1)
+                car_kill(slot);
+    }
+}
+#endif
+
 int mfl_netplay_before_tick(void)
 {
     int controller;
@@ -2161,11 +3147,16 @@ int mfl_netplay_before_tick(void)
         {
             unsigned int slot;
             for (slot = 1; slot < driver_count; ++slot) {
-                MflInputSample sample = {0};
+                MflNetplayInput remote = {0};
+                struct PlayerInput *input = &g_player_inputs[g_player_slots[slot].controller];
                 if ((round_acks & (1u << slot)) && now - driver_times[slot] < 750000)
-                    sample = driver_inputs[slot].sample;
-                mfl_player2_apply(&g_player_inputs[g_player_slots[slot].controller], &sample, g_game_state.mirror_mode);
-                g_mfl_group_throttles[slot] = sample.throttle;
+                    remote = driver_inputs[slot];
+                mfl_player2_apply(input, &remote.sample, g_game_state.mirror_mode);
+                if (car_is_active(slot) != 1) {
+                    input->analog_x = remote.aim_x / 127.0f;
+                    input->analog_y = remote.aim_y / 127.0f;
+                }
+                g_mfl_group_throttles[slot] = remote.sample.throttle;
             }
             controls.sample.throttle = g_mfl_group_throttles[1];
         }
@@ -2177,6 +3168,35 @@ int mfl_netplay_before_tick(void)
             struct PlayerInput *host_input = &g_player_inputs[g_player_slots[0].controller];
             if (!shared_keyboard)
                 host_input->accelerate = 255;
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+            if (test_airstrike)
+                airstrike_host_fixture();
+            if (test_wreck_fire && g_mfl_netplay_frame.round == 1 && g_tick_number == 205) {
+                extern void car_set_damage(int car, float damage, int side);
+                car_set_damage(1, 50.0f, 0);
+            }
+            if (test_scene && g_mfl_netplay_frame.round == 1) {
+                if (g_tick_number == 185)
+                    exercise_course_barrel();
+                if (g_tick_number >= 205 && g_tick_number < 235)
+                    host_input->brake = 255;
+            }
+            if (test_weapon_fx && g_mfl_netplay_frame.round == 1) {
+                int i;
+                if (g_tick_number == 195) {
+                    for (i = 0; i < (int)driver_count; ++i) {
+                        int weapon = test_weapons[test_weapon_fx - 1][i];
+                        if (weapon == WEAPON_NONE)
+                            continue;
+                        if (player_weapon_slots[i].descriptor)
+                            player_unequip_weapon_n(&player_weapon_slots[i]);
+                        player_equip_weapon_by_index(i, weapon);
+                    }
+                }
+                if (g_tick_number >= 200 && g_tick_number < 226)
+                    host_input->fire = 255;
+            }
+#endif
             if (test_prop && g_mfl_netplay_frame.round == 1 && g_tick_number == 240 &&
                 !player_weapon_slots[1].descriptor)
                 player_equip_weapon_by_index(1, test_prop);
@@ -2288,6 +3308,10 @@ int mfl_netplay_before_tick(void)
     } else if (g_mfl_netplay_received &&
                (!test_delay_ready || controls.round != 2 || timer_ticks() - client_prepared_at >= 900000u)) {
         const struct PlayerInput *input = &g_player_inputs[controller];
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        controls.aim_x = (int)(127.0f * fmaxf(-1.0f, fminf(1.0f, input->analog_x)));
+        controls.aim_y = (int)(127.0f * fmaxf(-1.0f, fminf(1.0f, input->analog_y)));
+#endif
         controls.sample.steering = input->right - input->left;
         controls.sample.throttle = input->accelerate;
         controls.sample.brake = input->brake;
@@ -2314,6 +3338,23 @@ int mfl_netplay_before_tick(void)
             controls.sample.brake = 255;
         }
 #if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (test_airstrike == (int)driver_slot + 1 && controls.round == 1 &&
+            g_mfl_netplay_frame.phase == RACE_PHASE_RACING) {
+            unsigned int tick = g_mfl_netplay_frame.tick;
+            controls.aim_x = tick >= 212 && tick < 246 ? 44 : 0;
+            controls.aim_y = tick >= 212 && tick < 246 ? 95 : 0;
+            if (tick >= 325 && tick < 342)
+                controls.sample.buttons |= MFL_INPUT_FIRE;
+        }
+        if (test_scene && controls.round == 1 && g_mfl_netplay_frame.phase == RACE_PHASE_RACING &&
+            g_mfl_netplay_frame.tick >= 270 && g_mfl_netplay_frame.tick < 560) {
+            controls.sample.throttle = 0;
+            controls.sample.brake = 255;
+        }
+        if (test_weapon_fx && controls.round == 1 && g_mfl_netplay_frame.phase == RACE_PHASE_RACING &&
+            g_mfl_netplay_frame.tick >= (driver_slot == 4 ? 240u : 200u) &&
+            g_mfl_netplay_frame.tick < (driver_slot == 4 ? 255u : 226u))
+            controls.sample.buttons |= MFL_INPUT_FIRE;
         if (test_mortar && g_mfl_netplay_frame.phase == RACE_PHASE_RACING && controls.round == 1 &&
             g_mfl_netplay_frame.inventory[1].id == WEAPON_MORTAR &&
             g_mfl_netplay_frame.tick >= 300 && g_mfl_netplay_frame.tick < 307)
@@ -2332,6 +3373,13 @@ int mfl_netplay_before_tick(void)
     return 1;
 }
 
+static void capture_points(MflNetplayResult *result, int slot)
+{
+    int change = g_round_8d8b60[slot];
+    result->points[slot] = player_points[slot];
+    result->changes[slot] = change >= -2 && change <= 2 ? change : 0;
+}
+
 static void capture_result(MflNetplayResult *result)
 {
     int slot;
@@ -2346,9 +3394,7 @@ static void capture_result(MflNetplayResult *result)
             result->winner = race_get_last_active_player() + 1;
         }
         for (slot = 0; slot < (int)driver_count; ++slot) {
-            int change = g_round_8d8b60[slot];
-            result->points[slot] = player_points[slot];
-            result->changes[slot] = change >= -2 && change <= 2 ? change : 0;
+            capture_points(result, slot);
             if (player_car[slot].active)
                 result->active_mask |= 1u << slot;
         }
@@ -2403,6 +3449,10 @@ void mfl_netplay_after_tick(void)
     capture_paths(frame);
     capture_hazards(frame);
     capture_inventory(frame);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+    capture_scene_presentation(frame);
+    mfl_capture_airstrikes(frame);
+#endif
     capture_oil(frame);
     capture_mortar(frame);
     capture_rockets(frame);
@@ -2437,6 +3487,20 @@ void mfl_netplay_after_tick(void)
         const float *matrix = car->matrices + 16 * (car->matrix_current & 1);
         MflNetplayCar *captured = &frame->cars[slot];
         capture_body(slot, &frame->bodies[slot]);
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+        if (!frame->result.id)
+            capture_points(&frame->result, slot);
+        {
+            struct MflNetplayVehicleAppearance *appearance = &frame->appearance[slot];
+            const VehicleRecord *vehicle = &g_vehicle_table[slot];
+            int wheel;
+            memcpy(appearance->spin, &vehicle->part_frames[0x88], sizeof(appearance->spin));
+            for (wheel = 0; wheel < 4; ++wheel)
+                car_get_wheel_average(&appearance->steering[wheel], slot, wheel);
+            appearance->light_factor = vehicle->light_factor;
+            appearance->size_factor = vehicle->size_factor;
+        }
+#endif
         captured->active = car->active != 0;
         captured->mode = car->mode;
         captured->mode2 = car->mode2;

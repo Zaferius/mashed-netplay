@@ -26,16 +26,25 @@ def check(args, report):
         checks["guest_waits_for_begin"] = (
             room.client.command("play", "lobby_error")["reason"] == "new_match_required"
         )
+        colours = [0, 1]
+        if args.lobby_previews:
+            colours = [4, 5]
+            room.host.command(f"colour {colours[0]}", "status")
+            room.client.command(f"colour {colours[1]}", "status")
         for i, settings in enumerate(options, 1):
             setup, pickups, length, markers, owner, guest = settings
-            room.host.command(f"configure {setup} {pickups} {length} {markers} {owner}", "configured")
+            model_group = 2 if args.lobby_previews else setup % 15
+            configure = f"configure {setup} {pickups} {length} {markers} {owner}"
+            if args.lobby_previews:
+                configure += f" {model_group}"
+            room.host.command(configure, "configured")
             checks[f"require_ready_{i}"] = (
                 room.host.command("begin", "lobby_error")["reason"] == "driver_not_ready"
             )
             room.client.command(f"vehicle {guest}", "status")
             if i == 1:
                 room.client.command("ready", "status")
-                room.host.command(f"configure {setup} {pickups} {length} {markers} {owner}", "configured")
+                room.host.command(configure, "configured")
                 before = room.client.command("players", "status")
                 checks["reconfiguration_clears_ready"] = before["players"][0]["ready"] is False
                 checks["stale_ready_cannot_arm"] = (
@@ -60,7 +69,7 @@ def check(args, report):
                 estimated == choices.get("client", {}).get("selected") and
                 all(estimated.get(key) == value for key, value in {
                     "index": setup, "powerups": pickups, "length": length, "markers": markers,
-                    "vehicles": [owner, guest], "colours": [0, 1],
+                    "vehicles": [owner, guest], "colours": colours, "model_group": model_group,
                 }.items())
             )
             report["races"].append({
@@ -94,6 +103,7 @@ def main():
     parser.add_argument("host", type=Path)
     parser.add_argument("client", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--lobby-previews", action="store_true", help="race with custom colours and car model")
     args = parser.parse_args()
     args.server = args.server.resolve(strict=True)
     args.evidence.mkdir()

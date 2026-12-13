@@ -6,8 +6,10 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows.Forms;
+using Microsoft.Win32.SafeHandles;
 
 namespace MashedNetplaySetup
 {
@@ -15,7 +17,23 @@ namespace MashedNetplaySetup
     {
         const string StockHash = "d52ca4a5995875b6d052707188e2c6d065f41766";
         const string Receipt = "mflng/netplay-install-v1.txt";
+        const string CurrentVersion = "unified";
         const string ShowResult = "--show-result";
+        const int SharingViolation = 32;
+        const int LockViolation = 33;
+
+        sealed class PatchInUseException : IOException
+        {
+            public PatchInUseException(string path)
+                : base("Close all Mashed Netplay game windows and the room tool, then retry."
+                    + Environment.NewLine + "A program is using " + Path.GetFileName(path) + ".")
+            {
+            }
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+        static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
+            IntPtr security, FileMode mode, uint flags, IntPtr template);
 
         [STAThread]
         static int Main(string[] args)
@@ -27,7 +45,6 @@ namespace MashedNetplaySetup
                 if (interactive)
                     Application.EnableVisualStyles();
                 bool install;
-                string variant = null;
                 string root;
                 if (chooseOptions)
                 {
@@ -37,8 +54,6 @@ namespace MashedNetplaySetup
                     if (action == DialogResult.Cancel)
                         return 0;
                     install = action == DialogResult.Yes;
-                    if (install && (variant = ChooseVariant()) == null)
-                        return 0;
                     using (var folder = new FolderBrowserDialog {
                         Description = "Select the folder with your original Mashed: Fully Loaded MFL.exe",
                         ShowNewFolderButton = false,
@@ -54,13 +69,11 @@ namespace MashedNetplaySetup
                 else
                 {
                     if (!interactive && args.Length != 2)
-                        throw new ArgumentException("Run without arguments or use --install-v18, --install-v19 or --uninstall followed by the game directory.");
+                        throw new ArgumentException("Run without arguments or use --install or --uninstall followed by the game directory.");
                     install = args[0] != "--uninstall";
                     switch (args[0])
                     {
-                        case "--install":
-                        case "--install-v18": variant = "v18"; break;
-                        case "--install-v19": variant = "v19"; break;
+                        case "--install": break;
                         case "--uninstall": break;
                         default: throw new ArgumentException("Unknown setup option.");
                     }
@@ -68,26 +81,39 @@ namespace MashedNetplaySetup
                 }
                 root = Path.GetFullPath(root);
                 string message;
-                try
+                while (true)
                 {
-                    using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("MashedNetplayPayload"))
-                    using (var zip = new ZipArchive(data, ZipArchiveMode.Read))
+                    try
                     {
-                        message = install ? Install(root, variant, ReadPayload(zip, variant)) : Uninstall(root, zip);
+                        using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("MashedNetplayPayload"))
+                        using (var zip = new ZipArchive(data, ZipArchiveMode.Read))
+                        {
+                            message = install ? Install(root, ReadPayload(zip)) : Uninstall(root, zip);
+                        }
+                        break;
                     }
-                }
-                catch (UnauthorizedAccessException error)
-                {
-                    if (!IsAdministrator())
+                    catch (PatchInUseException error)
                     {
-                        if (chooseOptions)
-                            return RestartAsAdministrator(install ? "--install-" + variant : "--uninstall", root);
                         if (!interactive)
-                            throw new UnauthorizedAccessException(
-                                "Windows denied access. Run setup as administrator or select a writable game folder."
-                                + Environment.NewLine + error.Message, error);
+                            throw;
+                        var retry = MessageBox.Show(error.Message, "Mashed Netplay Setup",
+                            MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning);
+                        if (retry != DialogResult.Retry)
+                            return 0;
                     }
-                    throw;
+                    catch (UnauthorizedAccessException error)
+                    {
+                        if (!IsAdministrator())
+                        {
+                            if (chooseOptions)
+                                return RestartAsAdministrator(install ? "--install" : "--uninstall", root);
+                            if (!interactive)
+                                throw new UnauthorizedAccessException(
+                                    "Windows denied access. Run setup as administrator or select a writable game folder."
+                                    + Environment.NewLine + error.Message, error);
+                        }
+                        throw;
+                    }
                 }
                 if (interactive)
                     MessageBox.Show(message, "Mashed Netplay Setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -140,40 +166,16 @@ namespace MashedNetplaySetup
             }
         }
 
-        static string ChooseVariant()
-        {
-            using (var dialog = new Form {
-                Text = "Choose a Mashed Netplay version", StartPosition = FormStartPosition.CenterScreen,
-                FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false,
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            })
-            {
-                var buttons = new FlowLayoutPanel { AutoSize = true, Padding = new Padding(12), WrapContents = false };
-                var legacy = new Button { Text = "v18 (2 drivers)", AutoSize = true, DialogResult = DialogResult.Yes };
-                var group = new Button { Text = "v19 (3 or 4 drivers)", AutoSize = true, DialogResult = DialogResult.No };
-                var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
-                buttons.Controls.AddRange(new Control[] { legacy, group, cancel });
-                dialog.Controls.Add(buttons);
-                dialog.CancelButton = cancel;
-                switch (dialog.ShowDialog())
-                {
-                    case DialogResult.Yes: return "v18";
-                    case DialogResult.No: return "v19";
-                    default: return null;
-                }
-            }
-        }
-
-        static Dictionary<string, ZipArchiveEntry> ReadPayload(ZipArchive zip, string variant)
+        static Dictionary<string, ZipArchiveEntry> ReadPayload(ZipArchive zip)
         {
             return zip.Entries
                 .Where(entry => entry.FullName.StartsWith("common/", StringComparison.Ordinal)
-                    || entry.FullName.StartsWith(variant + "/", StringComparison.Ordinal))
+                    || entry.FullName.StartsWith(CurrentVersion + "/", StringComparison.Ordinal))
                 .ToDictionary(entry => entry.FullName.Substring(entry.FullName.IndexOf('/') + 1),
                               StringComparer.OrdinalIgnoreCase);
         }
 
-        static string Install(string root, string variant, IDictionary<string, ZipArchiveEntry> files)
+        static string Install(string root, IDictionary<string, ZipArchiveEntry> files)
         {
             ValidateRoot(root);
             var receipt = Resolve(root, Receipt);
@@ -206,9 +208,9 @@ namespace MashedNetplaySetup
                 using (var writer = new StreamWriter(output))
                 {
                     created.Add(receipt);
-                    writer.WriteLine(variant);
+                    writer.WriteLine(CurrentVersion);
                     foreach (var name in pending)
-                        writer.WriteLine(name);
+                        writer.WriteLine(DigestEntry(files[name]) + "\t" + name);
                 }
             }
             catch
@@ -221,7 +223,7 @@ namespace MashedNetplaySetup
                 }
                 throw;
             }
-            return "Installed Mashed Netplay " + variant + " (" + pending.Count
+            return "Installed Mashed Netplay for two to four drivers (" + pending.Count
                 + " files). Open MFLng.netplay.exe in the selected folder and choose Online Multiplayer.";
         }
 
@@ -234,35 +236,135 @@ namespace MashedNetplaySetup
             if (new FileInfo(receipt).Length > 32768)
                 throw new IOException("The installation receipt is invalid.");
             var lines = File.ReadAllLines(receipt);
-            if (lines.Length == 0 || (lines[0] != "v18" && lines[0] != "v19"))
+            if (lines.Length == 0 || (lines[0] != CurrentVersion && lines[0] != "v18" && lines[0] != "v19"))
                 throw new IOException("Use the installer that originally installed this version.");
             var variant = lines[0];
-            var files = ReadPayload(zip, variant);
-            var entries = lines.Skip(1).ToArray();
-            if (entries.Any(name => !files.ContainsKey(name)) ||
-                entries.Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Length)
-                throw new IOException("Use the installer for this patch version. The receipt contains unknown files.");
-            var retained = new List<string>();
-            var removed = 0;
-            foreach (var name in entries)
+            var files = ReadPayload(zip);
+            var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in lines.Skip(1))
             {
-                var entry = files[name];
+                var fields = line.Split('\t');
+                var name = fields[fields.Length - 1];
+                var digest = fields.Length == 2 ? fields[0] : null;
+                if (fields.Length > 2 || !files.ContainsKey(name) || entries.ContainsKey(name)
+                    || (digest != null && (digest.Length != 64 || !digest.All(c =>
+                        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))))
+                    throw new IOException("Use the installer for this patch version. The receipt contains invalid entries.");
+                entries.Add(name, digest);
+            }
+            foreach (var name in entries.Keys.Where(name => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+                CheckRunningProgram(Resolve(root, name));
+
+            var retained = new List<string>();
+            var removable = new List<string>();
+            foreach (var record in entries)
+            {
+                var name = record.Key;
                 var path = Resolve(root, name);
                 if (!File.Exists(path))
                     continue;
-                if (DigestFile(path) != DigestEntry(entry))
+                // Older previews recorded paths only. New receipts identify the
+                // installed bytes even when a later setup has a different payload.
+                var expected = record.Value ?? DigestEntry(files[name]);
+                if (DigestForRemoval(path) != expected)
                 {
-                    retained.Add(name);
+                    retained.Add(record.Value == null ? name : record.Value + "\t" + name);
                     continue;
                 }
-                File.Delete(path);
-                ++removed;
+                removable.Add(path);
             }
+
+            foreach (var path in removable)
+                CheckDeleteAccess(path);
+            CheckDeleteAccess(receipt);
+            if (retained.Count != 0)
+            {
+                // Confirm the receipt can be updated before removing any registered file.
+                using (var stream = new FileStream(receipt, FileMode.Open, FileAccess.Write, FileShare.Read)) { }
+            }
+            foreach (var path in removable)
+                DeletePatchFile(path);
+            var removed = removable.Count;
             if (retained.Count == 0)
-                File.Delete(receipt);
+                DeletePatchFile(receipt);
             else
                 File.WriteAllLines(receipt, new[] { variant }.Concat(retained));
-            return "Removed " + removed + " patch files. Preserved " + retained.Count + " modified files.";
+            if (retained.Count != 0)
+                return "Removal is incomplete. Removed " + removed + " patch files and preserved "
+                    + retained.Count + " files that differ from this installation's recorded version."
+                    + Environment.NewLine + "Installation remains blocked while these files are registered."
+                    + Environment.NewLine + "For an older preview, run the setup that originally installed it."
+                    + Environment.NewLine + string.Join(Environment.NewLine,
+                        retained.Select(line => line.Substring(line.IndexOf('\t') + 1)));
+            return "Removed " + removed + " patch files. Mashed Netplay can now be installed again.";
+        }
+
+        static void CheckRunningProgram(string path)
+        {
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
+            {
+                using (process)
+                {
+                    string running;
+                    try { running = process.MainModule.FileName; }
+                    catch (Win32Exception) { continue; }
+                    catch (InvalidOperationException) { continue; }
+                    if (String.Equals(running, path, StringComparison.OrdinalIgnoreCase))
+                        throw new PatchInUseException(path);
+                }
+            }
+        }
+
+        static bool IsSharingError(int error)
+        {
+            var code = error & 0xffff;
+            return code == SharingViolation || code == LockViolation;
+        }
+
+        static string DigestForRemoval(string path)
+        {
+            try { return DigestFile(path); }
+            catch (IOException error)
+            {
+                if (IsSharingError(error.HResult))
+                    throw new PatchInUseException(path);
+                throw;
+            }
+        }
+
+        static void CheckDeleteAccess(string path)
+        {
+            const uint Delete = 0x10000;
+            const int AccessDenied = 5;
+            using (var handle = CreateFileW(path, Delete, FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero))
+            {
+                if (!handle.IsInvalid)
+                    return;
+                var error = Marshal.GetLastWin32Error();
+                if (IsSharingError(error))
+                    throw new PatchInUseException(path);
+                if (error == AccessDenied)
+                    throw new UnauthorizedAccessException("Windows denied permission to remove " + path + ".");
+                throw new IOException(new Win32Exception(error).Message + " " + path);
+            }
+        }
+
+        static void DeletePatchFile(string path)
+        {
+            try { File.Delete(path); }
+            catch (IOException error)
+            {
+                if (IsSharingError(error.HResult))
+                    throw new PatchInUseException(path);
+                throw;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    CheckRunningProgram(path);
+                throw;
+            }
         }
 
         static void ValidateRoot(string root)

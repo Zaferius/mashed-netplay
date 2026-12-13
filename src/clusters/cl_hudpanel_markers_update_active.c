@@ -1,12 +1,14 @@
 // cluster-entries: hudpanel_markers_update_active
 /* Installed cluster hudpanel_markers_update_active (tools/cluster_install.py from output/cluster_pilot_zx/hudpanel_markers_update_active.c); entries are patched at their original addresses by build_overlay.py --clusters. */
 #include "mfl_tier2.h"
+#include "mfl_fix.h"
 typedef struct HudMarker HudMarker; /* defined in clusters/cl_hudpanel_marker_place.c */
 /* DECLS-BEGIN */
 /* DECLS-END */
 /*0041be50*/ extern int hudpanel_particles_flush(void);
 /*0041d050*/ extern int hudpanel_markers_update_all_slots();
 /*00486c40*/ extern int particles_flush();
+extern int menu_markers_enabled_for_event(void);
 /*00658450*/ extern undefined g_hudpanel_658450[0x1000];
 /*006584f8*/ extern undefined g_hudpanel_6584f8;
 /*00658538*/ extern undefined g_hudpanel_658538[0x1000];
@@ -70,3 +72,142 @@ __declspec(naked) int hudpanel_cursor_update_r(float * p0)
     }
 }
 
+
+#if MFL_FIX_DEVELOPER_NETPLAY_GROUP
+#include "race_link.h"
+
+typedef struct {
+    float x, y;
+    unsigned char unknown_08[0x2c];
+    int state;
+    unsigned char unknown_38[0x20];
+    int hit;
+    float hover;
+    int locked, target_car;
+    void *missile;
+} AirstrikeCursor;
+
+typedef struct {
+    unsigned char unknown_00[0x40];
+    RpAtomic *atomic;
+    int state;
+    unsigned char unknown_48[0x1c];
+} AirstrikeMissile;
+
+typedef struct {
+    unsigned char parts[0x50];
+    AirstrikeCursor *cursor;
+} AirstrikeOverlay;
+
+extern AirstrikeMissile g_load_6582c0[MFL_NETPLAY_CARS];
+extern void hudpanel_slot_init_player(int slot, int active);
+extern RwMatrix *RwMatrixUpdate(RwMatrix *);
+extern RwFrame *RwFrameTransform(RwFrame *, RwMatrix *, enum RwOpCombineType);
+extern void hudpanel_particle_slot_spawn(void);
+extern void sfx_play_voice_at(int id, const float *position, int owner);
+extern void sfx_move_playing_voice(int id, const float *position, int owner);
+extern void sfx_voice_stop(int id, int owner);
+
+static AirstrikeCursor *airstrike_cursors(void)
+{
+    return (AirstrikeCursor *)g_hudpanel_658538;
+}
+
+static RwFrame *airstrike_missile_frame(const AirstrikeMissile *missile)
+{
+    return *(RwFrame **)((char *)missile->atomic + 4);
+}
+
+void mfl_capture_airstrikes(MflNetplayFrame *frame)
+{
+    AirstrikeCursor *cursors = airstrike_cursors();
+    int slot, col, axis;
+    frame->airstrike_enabled = frame->phase == RACE_PHASE_RACING && menu_markers_enabled_for_event();
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        const AirstrikeCursor *cursor = &cursors[slot];
+        const AirstrikeMissile *missile = &g_load_6582c0[slot];
+        MflNetplayAirstrike *v = &frame->airstrike[slot];
+        *v = (MflNetplayAirstrike){0};
+        if (!frame->airstrike_enabled)
+            continue;
+        if (cursor->state == 2) {
+            v->flags = MFL_STRIKE_CURSOR | (cursor->hit ? MFL_STRIKE_HIT : 0) |
+                (cursor->locked ? MFL_STRIKE_LOCK : 0);
+            v->x = cursor->x;
+            v->y = cursor->y;
+            v->hover = cursor->hover > 0.9f ? 0.9f : cursor->hover;
+        }
+        if (missile->state == 1 && missile->atomic) {
+            const RwMatrix *matrix = &RwFrame_modelling(airstrike_missile_frame(missile));
+            v->flags |= MFL_STRIKE_MISSILE;
+            for (col = 0; col < 4; ++col)
+                for (axis = 0; axis < 3; ++axis)
+                    v->missile_pose[col * 3 + axis] = ((const float *)matrix)[col * 4 + axis];
+        }
+    }
+}
+
+static __declspec(naked) void airstrike_smoke(const RwV3d *pos)
+{
+    __asm {
+        push edi
+        mov edi, [esp + 8]
+        call hudpanel_particle_slot_spawn
+        pop edi
+        ret
+    }
+}
+
+void mfl_present_airstrikes(const MflNetplayFrame *frame)
+{
+    AirstrikeCursor *cursors = airstrike_cursors();
+    AirstrikeOverlay *overlays = (AirstrikeOverlay *)g_hudpanel_658450;
+    int slot, active = 0;
+    int overlay_count = ((char *)&g_hudpanel_6584f8 - (char *)overlays) / sizeof *overlays;
+
+    for (slot = 0; slot < overlay_count; ++slot)
+        overlays[slot].cursor = 0;
+    for (slot = 0; slot < MFL_NETPLAY_CARS; ++slot) {
+        AirstrikeCursor *cursor = &cursors[slot];
+        AirstrikeMissile *missile = &g_load_6582c0[slot];
+        const MflNetplayAirstrike *v = &frame->airstrike[slot];
+        int previous_flight = missile->state == 1;
+        if ((v->flags & MFL_STRIKE_CURSOR) && active < overlay_count) {
+            if (cursor->state != 2)
+                hudpanel_slot_init_player(slot, 1);
+            cursor->state = 2;
+            cursor->x = v->x;
+            cursor->y = v->y;
+            cursor->hover = v->hover;
+            cursor->hit = !!(v->flags & MFL_STRIKE_HIT);
+            cursor->locked = !!(v->flags & MFL_STRIKE_LOCK);
+            overlays[active++].cursor = cursor;
+        } else {
+            cursor->state = 0;
+        }
+        if ((v->flags & MFL_STRIKE_MISSILE) && missile->atomic) {
+            RwMatrix matrix = {0};
+            int col, axis;
+            for (col = 0; col < 4; ++col)
+                for (axis = 0; axis < 3; ++axis)
+                    ((float *)&matrix)[col * 4 + axis] = v->missile_pose[col * 3 + axis];
+            RwMatrixUpdate(&matrix);
+            RwFrameTransform(airstrike_missile_frame(missile), &matrix, rwCOMBINEREPLACE);
+            airstrike_smoke(&matrix.pos);
+            if (!previous_flight)
+                sfx_play_voice_at(0x14, &matrix.pos.x, slot);
+            else
+                sfx_move_playing_voice(0x14, &matrix.pos.x, slot);
+            missile->state = 1;
+        } else {
+            if (previous_flight)
+                sfx_voice_stop(0x14, slot);
+            missile->state = 0;
+        }
+    }
+    for (slot = 0; slot < active; ++slot)
+        hudpanel_marker_place_n((HudMarker *)&overlays[slot]);
+    particles_flush(&g_hudpanel_6584f8);
+    hudpanel_particles_flush();
+}
+#endif
