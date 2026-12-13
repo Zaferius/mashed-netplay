@@ -22,7 +22,7 @@ namespace MashedNetplaySetup
         const int SharingViolation = 32;
         const int LockViolation = 33;
 
-        sealed class PatchInUseException : IOException
+        internal sealed class PatchInUseException : IOException
         {
             public PatchInUseException(string path)
                 : base("Close all Mashed Netplay game windows and the room tool, then retry."
@@ -35,61 +35,44 @@ namespace MashedNetplaySetup
         static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
             IntPtr security, FileMode mode, uint flags, IntPtr template);
 
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
         [STAThread]
         static int Main(string[] args)
         {
-            var chooseOptions = args.Length == 0;
-            var interactive = chooseOptions || (args.Length == 3 && args[2] == ShowResult);
+            if (args.Length == 0)
+            {
+                SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (var window = new SetupWindow())
+                    Application.Run(window);
+                return 0;
+            }
+
+            var interactive = args.Length == 3 && args[2] == ShowResult;
             try
             {
                 if (interactive)
                     Application.EnableVisualStyles();
+                if (!interactive && args.Length != 2)
+                    throw new ArgumentException("Run without arguments or use --install or --uninstall followed by the game directory.");
                 bool install;
-                string root;
-                if (chooseOptions)
+                switch (args[0])
                 {
-                    var action = MessageBox.Show(
-                        "Choose Yes to install the Mashed Netplay patch, or No to uninstall it.",
-                        "Mashed Netplay Setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                    if (action == DialogResult.Cancel)
-                        return 0;
-                    install = action == DialogResult.Yes;
-                    using (var folder = new FolderBrowserDialog {
-                        Description = "Select the folder with your original Mashed: Fully Loaded MFL.exe",
-                        ShowNewFolderButton = false,
-                        SelectedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                                                    @"Empire Interactive\Mashed Fully Loaded"),
-                    })
-                    {
-                        if (folder.ShowDialog() != DialogResult.OK)
-                            return 0;
-                        root = folder.SelectedPath;
-                    }
+                    case "--install": install = true; break;
+                    case "--uninstall": install = false; break;
+                    default: throw new ArgumentException("Unknown setup option.");
                 }
-                else
-                {
-                    if (!interactive && args.Length != 2)
-                        throw new ArgumentException("Run without arguments or use --install or --uninstall followed by the game directory.");
-                    install = args[0] != "--uninstall";
-                    switch (args[0])
-                    {
-                        case "--install": break;
-                        case "--uninstall": break;
-                        default: throw new ArgumentException("Unknown setup option.");
-                    }
-                    root = args[1];
-                }
+                var root = args[1];
                 root = Path.GetFullPath(root);
                 string message;
                 while (true)
                 {
                     try
                     {
-                        using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("MashedNetplayPayload"))
-                        using (var zip = new ZipArchive(data, ZipArchiveMode.Read))
-                        {
-                            message = install ? Install(root, ReadPayload(zip)) : Uninstall(root, zip);
-                        }
+                        message = ApplyPatch(root, install);
                         break;
                     }
                     catch (PatchInUseException error)
@@ -103,15 +86,10 @@ namespace MashedNetplaySetup
                     }
                     catch (UnauthorizedAccessException error)
                     {
-                        if (!IsAdministrator())
-                        {
-                            if (chooseOptions)
-                                return RestartAsAdministrator(install ? "--install" : "--uninstall", root);
-                            if (!interactive)
-                                throw new UnauthorizedAccessException(
-                                    "Windows denied access. Run setup as administrator or select a writable game folder."
-                                    + Environment.NewLine + error.Message, error);
-                        }
+                        if (!IsAdministrator() && !interactive)
+                            throw new UnauthorizedAccessException(
+                                "Windows denied access. Run setup as administrator or select a writable game folder."
+                                + Environment.NewLine + error.Message, error);
                         throw;
                     }
                 }
@@ -131,7 +109,19 @@ namespace MashedNetplaySetup
             }
         }
 
-        static bool IsAdministrator()
+        internal static string ApplyPatch(string root, bool install)
+        {
+            using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("MashedNetplayPayload"))
+            using (var zip = new ZipArchive(data, ZipArchiveMode.Read))
+                return install ? Install(root, ReadPayload(zip)) : Uninstall(root, zip);
+        }
+
+        internal static bool PatchInstalled(string root)
+        {
+            return File.Exists(Path.Combine(root, Receipt));
+        }
+
+        internal static bool IsAdministrator()
         {
             using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
             {
@@ -140,9 +130,10 @@ namespace MashedNetplaySetup
             }
         }
 
-        static int RestartAsAdministrator(string command, string root)
+        internal static int? RestartAsAdministrator(bool install, string root)
         {
             var exe = Application.ExecutablePath;
+            var command = install ? "--install" : "--uninstall";
             // Windows command-line parsing treats backslashes before the closing quote as escapes.
             var trailingSlashes = root.Length - root.TrimEnd('\\').Length;
             var start = new ProcessStartInfo(exe,
@@ -162,7 +153,7 @@ namespace MashedNetplaySetup
                 const int ErrorCancelled = 1223;
                 if (error.NativeErrorCode != ErrorCancelled)
                     throw;
-                return 0;
+                return null;
             }
         }
 

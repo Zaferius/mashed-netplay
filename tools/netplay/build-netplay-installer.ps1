@@ -13,7 +13,11 @@ python (Join-Path $PSScriptRoot 'package_netplay.py') --game-group $GroupGameBui
     Tee-Object -FilePath (Join-Path $output 'payload-sha256.txt')
 if ($LASTEXITCODE) { throw 'Payload verification failed' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$source = Join-Path $PSScriptRoot '..\..\server\installer\Program.cs'
-& $compiler /nologo /warn:4 /warnaserror /optimize+ /target:winexe /platform:anycpu "/out:$output\MashedNetplaySetup.exe" "/resource:$payload,MashedNetplayPayload" /r:System.Windows.Forms.dll /r:System.IO.Compression.dll $source
+$repo = Join-Path $PSScriptRoot '..\..'
+$source = Join-Path $repo 'server\installer\Program.cs'
+$window = Join-Path $repo 'server\installer\SetupWindow.cs'
+$artwork = Join-Path $repo 'assets\netplay\quarry-rally.jpg'
+$icon = Join-Path $repo 'assets\icon\mflng.ico'
+& $compiler /nologo /warn:4 /warnaserror /codepage:65001 /optimize+ /target:winexe /platform:anycpu "/out:$output\MashedNetplaySetup.exe" "/resource:$payload,MashedNetplayPayload" "/resource:$artwork,MashedNetplayArtwork" "/win32icon:$icon" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll $source $window
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
 Get-FileHash -LiteralPath (Join-Path $output 'MashedNetplaySetup.exe')

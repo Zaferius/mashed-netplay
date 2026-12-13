@@ -6,7 +6,7 @@ The Windows preview uses game wire 25. GitHub Releases provides the installer, s
 
 Use this development preview with a legally obtained, compatible Mashed: Fully Loaded PC installation. The installer checks the installed MFL.exe hash and the presence of the original asset directories. It adds portable community files alongside the original installation. It never overwrites a file with different contents. The standalone installer uninstall action removes its own unchanged files and keeps modified or preexisting files. Saves, settings and per-user netplay profiles stay in place.
 
-Run `MashedNetplaySetup.exe`, choose **Yes** to install and select the game folder. If an earlier preview is installed, close all Netplay game windows and the room tool. Select **No** in setup to uninstall. If the installer reports a file in use, close its application and select Retry. Earlier previews with path-only receipts may require the setup program that originally installed them.
+Run `MashedNetplaySetup.exe`, select the game folder and use **Install** or **Uninstall**. The original 0.1.0 Windows preview uses **Yes** to install and **No** to uninstall. Close all Netplay game windows and the room tool before removal. If the installer reports a file in use, close its application and select Retry. Earlier previews with path-only receipts may require the setup program that originally installed them.
 
 New installations record the SHA-256 of each added file. A newer setup can use those records to remove an earlier installation while preserving files changed after installation. Path-only records from older previews still require their original setup if the packaged files differ. An incomplete removal reports the retained files and keeps the installation record until they are resolved.
 
@@ -41,6 +41,8 @@ $env:MFL_RW_DLL = (Resolve-Path ../mflng-runtime/mflrw.dll).Path
 ```
 
 The build writes `MashedNetplaySetup.exe`, the payload ZIP and a payload checksum list to `../build-baseline/release-netplay-0.1.0-preview/windows`. Its explicit allowlist covers the game build, matching bridge, room tools, the pinned runtime DLLs, credits, release notes and license notices. The game reads the original assets and executable from your compatible installation.
+
+The setup built from this branch displays an optional local setup-wallpaper.jpg placed beside its executable. The release build embeds the project artwork and MFL-recomp application icon. Keep local wallpapers out of release assets.
 
 Test installation and removal on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`. Supply the earlier two-version setup with `--alternate-installer` to verify removal of both earlier versions. The installer CLI takes `--install` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The Windows build is unsigned. For new builds, follow the [release checklist](#release-checklist).
 
