@@ -1,6 +1,6 @@
 # Mashed Netplay 0.1.0 Preview audit
 
-The first release candidate uses game wire 25 and the game and bridge from gameplay commit `a8df1ac`. It is staged locally at `../build-baseline/release-netplay-0.1.0-preview` from the checkout. The Windows setup is unsigned. Explicit redistribution permission for the setup and bundled MFL-recomp binaries remains pending. [Release checklist](RELEASE.md#release-checklist)
+The first release candidate uses game wire 25 and the game and bridge from gameplay commit `a8df1ac`. It is staged locally at `../build-baseline/release-netplay-0.1.0-preview` from the checkout. The Windows setup is unsigned. The maintainer approved redistribution of the setup and its required MFL-recomp components under the [recorded terms](RELEASE.md#fork-and-release-refs). [Release checklist](RELEASE.md#release-checklist)
 
 ## Files and provenance
 

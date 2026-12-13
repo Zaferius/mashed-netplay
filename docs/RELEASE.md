@@ -1,8 +1,8 @@
-# Mashed Netplay 0.1.0 Preview release preparation
+# Mashed Netplay 0.1.0 Preview release guide
 
 This preview installs one game build for private rooms with two to four drivers. All players need the current setup. A room can start when at least two people are connected and each connected guest selects **Set Ready**.
 
-The first Windows release candidate uses game wire 25. GitHub Releases contains the earlier source preview. The current installer, hashes and contents are in the [candidate audit](RELEASE_AUDIT.md). [Player release notes](RELEASE_NOTES.md)
+The Windows preview uses game wire 25. GitHub Releases provides the installer, source and SHA-256 checksums. The package contents and verification are recorded in the [release audit](RELEASE_AUDIT.md). [GitHub release](https://github.com/Zaferius/mashed-netplay/releases/tag/netplay-v0.1.0-windows-preview) · [Player release notes](RELEASE_NOTES.md)
 
 Use this development preview with a legally obtained, compatible Mashed: Fully Loaded PC installation. The installer checks the installed MFL.exe hash and the presence of the original asset directories. It adds portable community files alongside the original installation. It never overwrites a file with different contents. The standalone installer uninstall action removes its own unchanged files and keeps modified or preexisting files. Saves, settings and per-user netplay profiles stay in place.
 
@@ -20,9 +20,9 @@ Share room passwords privately. The standalone server documents [operator-manage
 
 ## Fork and release refs
 
-The publishing repository is [Zaferius/mashed-netplay](https://github.com/Zaferius/mashed-netplay), a GitHub fork of [MFL-recomp](https://github.com/mashed-reverse-engineering/MFL-recomp). This checkout uses `origin` for MFL-recomp and `github` for the fork. Keep `master` on the fork as the upstream reference. Keep multiplayer changes on `netplay` and use the local `release/netplay-0.1.0-preview` branch for the candidate. The candidate branch carries the release source on top of the existing public preview, so the fork can advance from its current public commit. The development branch retains the detailed history and local lab handoff. The proposed public tag is `netplay-v0.1.0-preview`.
+The publishing repository is [Zaferius/mashed-netplay](https://github.com/Zaferius/mashed-netplay), a GitHub fork of [MFL-recomp](https://github.com/mashed-reverse-engineering/MFL-recomp). This checkout uses `origin` for MFL-recomp and `github` for the fork. Keep `master` on the fork as the upstream reference. Keep multiplayer changes on `netplay` and use the local `release/netplay-0.1.0-preview` branch for the candidate. The candidate branch carries the release source on top of the existing public preview, so the fork can advance from its current public commit. The development branch retains the detailed history and local lab handoff. The public tag is `netplay-v0.1.0-windows-preview`.
 
-Upstream expressed support for the fork, upstream credits and a distinct release name. Explicit permission for redistribution of the compiled installer is pending. [Upstream request](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4)
+The MFL-recomp maintainer granted Mashed Netplay permission to modify, compile and publicly redistribute MFL-recomp through GitHub Releases, including the modified executables, required runtime DLLs and the custom Windows installer. The permission covers future releases while Mashed Netplay credits MFL-recomp, remains a GitHub fork and excludes original copyrighted game files. [Upstream request](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4)
 
 ## Build the Windows installer
 
@@ -40,16 +40,16 @@ $env:MFL_RW_DLL = (Resolve-Path ../mflng-runtime/mflrw.dll).Path
 .\tools\netplay\build-netplay-installer.ps1 -GroupGameBuild ../build-baseline/netplay-group -ServerBuild ../build-baseline/airstrike-server -UiBuild ../build-baseline/airstrike-ui -Runtime ../mflng-runtime -OutputDirectory ../build-baseline/release-netplay-0.1.0-preview/windows
 ```
 
-The build writes `MashedNetplaySetup.exe` and the payload ZIP and a payload checksum list to `../build-baseline/release-netplay-0.1.0-preview/windows`. Its explicit allowlist covers the game build, matching bridge, room tools, the pinned runtime DLLs, credits, release notes and license notices. The game reads the original assets and executable from your compatible installation.
+The build writes `MashedNetplaySetup.exe`, the payload ZIP and a payload checksum list to `../build-baseline/release-netplay-0.1.0-preview/windows`. Its explicit allowlist covers the game build, matching bridge, room tools, the pinned runtime DLLs, credits, release notes and license notices. The game reads the original assets and executable from your compatible installation.
 
-Test installation and removal on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`. Supply the earlier two-version setup with `--alternate-installer` to verify removal of both earlier versions. The installer CLI takes `--install` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The local build is unsigned. Before distributing the binary, complete the [release checklist](#release-checklist).
+Test installation and removal on disposable compatible copies. Pass the installer, generated payload ZIP, a pristine compatible fixture, a new lab directory and a fresh JSON path to `tools/netplay/check_netplay_installer.py`. Supply the earlier two-version setup with `--alternate-installer` to verify removal of both earlier versions. The installer CLI takes `--install` or `--uninstall` followed by the game directory. Close the game and server before uninstalling. The Windows build is unsigned. For new builds, follow the [release checklist](#release-checklist).
 
 ## Release checklist
 
 1. Verify that the candidate descends from upstream `624e5259adab7444f14e87f1c4bd0eafb92bc8fb`. Check the source delta for original game files, profiles and lab folders.
 2. Verify that setup embeds the audited ZIP and that its runtime hashes match the allowlist. Keep the installer test results with the exact setup hash.
 3. Supply the matching FFmpeg 7.1 source and build script and the locked MPL-2.0 `attohttpc 0.30.1` crate source as separate release assets. Identify the exact matching fork commit in the public notes. [Contents and licenses](RELEASE_AUDIT.md)
-4. Run the [VPN playtest](INTERNET_CONNECTIVITY.md#hamachi-and-radmin-vpn-playtest) on each VPN with two PCs on independent connections. Test installation and removal on a clean Windows machine.
-5. Record explicit permission covering the compiled installer and its bundled MFL-recomp runtime components before distributing the setup. Use the [prepared release notes](RELEASE_NOTES.md).
+4. Record the coverage of the [VPN playtest](INTERNET_CONNECTIVITY.md#hamachi-and-radmin-vpn-playtest) and clean Windows installation and removal. Independent-network and clean Windows acceptance are open for 0.1.0 Preview and are identified in the release notes.
+5. Use the existing GitHub fork, preserve upstream credit and exclude original copyrighted game files. Keep the [player release notes](RELEASE_NOTES.md) and asset checksums with the build.
 
 [MFL-recomp runtime source and release information](https://github.com/mashed-reverse-engineering/MFL-recomp) · [Binary redistribution request](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4)

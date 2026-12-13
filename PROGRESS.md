@@ -2,7 +2,7 @@
 
 ## First release candidate preparation — 2026-12-13
 
-The current stage is **Mashed Netplay 0.1.0 Preview**. The existing Zaferius GitHub repository is a fork of MFL-recomp and retains the pinned upstream history. Credits and player release notes now ship with the local installer. Setup passed 26 checks, including its allowlist, runtime hashes, license notices, install and removal. FFmpeg and MPL dependency source archives were staged and their checksums verified. The compiled installer permission remains pending. [Audit and candidate hashes](docs/RELEASE_AUDIT.md)
+The current stage is **Mashed Netplay 0.1.0 Preview**. The existing Zaferius GitHub repository is a fork of MFL-recomp and retains the pinned upstream history. Credits and player release notes now ship with the local installer. Setup passed 26 checks, including its allowlist, runtime hashes, license notices, install and removal. FFmpeg and MPL dependency source archives were staged and their checksums verified. The upstream maintainer approved publishing the compiled installer, the required runtime DLLs and future updates under the [release terms](docs/RELEASE.md#fork-and-release-refs). [Audit and candidate hashes](docs/RELEASE_AUDIT.md)
 
 ## Gameplay checkpoint — 2026-12-13
 

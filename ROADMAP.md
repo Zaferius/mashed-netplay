@@ -14,7 +14,7 @@
 | 8. Lobby | Implemented and tested | A single room supports two to four connected drivers, readiness gating, persistent seats, colour choice and race settings. |
 | 9. Windows room manager | Implemented and tested | Companion host start, launch, shutdown, socket release, private join, ready, reconnect and leave passed on one PC. |
 | 10. In-game room and race | Implemented and tested | Native controls, list joining without IP entry, existing-window race, cancel and return, and three- and four-driver airstrikes passed their fixtures. Broader human and visual coverage remains open. |
-| Windows release | Local preview verified | Unified game wire 25 setup passed 26 checks on disposable copies. Release preparation uses the existing GitHub fork and the distinct Mashed Netplay 0.1.0 Preview name. Clean Windows acceptance and explicit installer redistribution permission remain open. [Release guide](docs/RELEASE.md) |
+| Windows release | 0.1.0 Preview | The approved Windows setup passed 26 checks on disposable copies. Independent-network and clean Windows acceptance remain open. [Release guide](docs/RELEASE.md) |
 
 ## Windows gameplay baseline decision
 
@@ -29,6 +29,6 @@ The concurrent trace covered 900 steps per process in a Standard Play fixture. E
 1. Run the current setup with two humans on separate PCs. Verify open and locked joins, readiness, repeated races, pause, cancel and host loss. Extend this to three and four drivers and retest the airstrike with physical controls.
 2. Run the same scenario from independent internet connections using a shared Hamachi or Radmin VPN. Check both discovery and manual IPv4. Track an approved, independently routed direct Internet race as a separate acceptance gate.
 3. Broaden guest visuals across courses and weapon variants, especially vehicles, effects and repeated standings. Install and uninstall on a clean Windows host.
-4. Follow [upstream issue #4](https://github.com/mashed-reverse-engineering/MFL-recomp/issues/4) and finish redistribution and corresponding-source checks before a public Windows release.
+4. Keep upstream attribution and the corresponding-source files current for future releases. [Release guide](docs/RELEASE.md#release-checklist)
 
 EOS was discussed as a possible future transport. The current milestone uses existing LAN and VPN paths. [Manual test matrix](docs/MANUAL_TESTING.md#native-online-entry) · [Release audit](docs/RELEASE_AUDIT.md)

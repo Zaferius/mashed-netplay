@@ -3,12 +3,12 @@
   <p><strong>Private multiplayer for Mashed: Fully Loaded on Windows.</strong></p>
   <p>A community fork of <a href="https://github.com/mashed-reverse-engineering/MFL-recomp">MFL-recomp</a>.</p>
   <p>Host or join a room in the game and race with the original shared camera.</p>
-  <p><a href="../../releases">Source preview</a> · <a href="docs/RELEASE.md#build-the-windows-installer">Windows build guide</a> · <a href="docs/MANUAL_TESTING.md#native-online-entry">Playtest guide</a></p>
+  <p><a href="https://github.com/Zaferius/mashed-netplay/releases/tag/netplay-v0.1.0-windows-preview">Windows preview</a> · <a href="docs/RELEASE.md#build-the-windows-installer">Windows build guide</a> · <a href="docs/MANUAL_TESTING.md#native-online-entry">Playtest guide</a></p>
 </div>
 
 ## Mashed Netplay 0.1.0 Preview
 
-The unified Windows preview supports private races for two to four drivers. Use the same build on every PC. Current local builds use game wire 25. GitHub Releases hosts the earlier source preview. The Windows release candidate is being tested locally. Build it using the [Windows build guide](docs/RELEASE.md#build-the-windows-installer). Play requires a compatible PC copy of **Mashed: Fully Loaded** and the Microsoft Visual C++ 2015–2022 Redistributable **x86**. [Preview release notes](docs/RELEASE_NOTES.md)
+The unified Windows preview supports private races for two to four drivers. Use the same build on every PC. Current local builds use game wire 25. Download the Windows setup from GitHub Releases. The release also includes the matching source and SHA-256 checksums. Build it using the [Windows build guide](docs/RELEASE.md#build-the-windows-installer). Play requires a compatible PC copy of **Mashed: Fully Loaded** and the Microsoft Visual C++ 2015–2022 Redistributable **x86**. [Download MashedNetplaySetup.exe](https://github.com/Zaferius/mashed-netplay/releases/download/netplay-v0.1.0-windows-preview/MashedNetplaySetup.exe) · [Preview release notes](docs/RELEASE_NOTES.md)
 
 ## Host, join and race
 
